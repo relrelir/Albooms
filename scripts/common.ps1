@@ -93,14 +93,23 @@ function Invoke-Pair([string]$PairAddress, [string]$PairCode) {
 function Connect-NetworkDevice([string]$Address) {
     if ($Address -notmatch ':\d+$') { $Address = "${Address}:5555" }
     Write-Step "Connecting to $Address..."
-    $out = (Invoke-Adb @('connect', $Address)) -join "`n"
-    if ($out -notmatch 'connected to|already connected') {
-        throw "Could not connect to $Address. $out`nCheck that the device is on, on the same Wi-Fi as this PC, and that debugging is on in Developer options."
-    }
+    # The first connection from this PC shows an "Allow debugging?" prompt on the device.
+    # Until it is approved, adb reports "failed to authenticate" or the state "unauthorized",
+    # so keep trying for up to 2 minutes instead of giving up.
     $shown = $false
-    for ($i = 0; $i -lt 30; $i++) {
-        $state = ((Invoke-Adb @('-s', $Address, 'get-state')) -join ' ').Trim()
-        if ($state -match '^device$') { return $Address }
+    $state = ''
+    for ($i = 0; $i -lt 60; $i++) {
+        $out = (Invoke-Adb @('connect', $Address)) -join ' '
+        if ($out -match 'connected to|already connected') {
+            $state = ((Invoke-Adb @('-s', $Address, 'get-state')) -join ' ').Trim()
+            if ($state -eq 'device') { return $Address }
+        }
+        elseif ($out -match 'failed to authenticate|unauthorized') {
+            $state = 'unauthorized'
+        }
+        else {
+            throw "Could not connect to $Address. $out`nCheck that the device is on, on the same Wi-Fi as this PC, and that debugging is on in Developer options."
+        }
         if (-not $shown) {
             Write-Host "     Waiting for approval: on the screen choose 'Always allow from this computer' and OK." -ForegroundColor Yellow
             $shown = $true

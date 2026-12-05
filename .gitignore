@@ -26,3 +26,5 @@ secrets/
 
 # Claude Code local data
 .claude/
+firebase-debug.log
+*-debug.log
