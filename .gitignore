@@ -1,0 +1,28 @@
+# Gradle / Android build output
+.gradle/
+.kotlin/
+build/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Android Studio
+.idea/
+*.iml
+
+# Machine-specific settings (SDK path, TV addresses)
+local.properties
+deploy.local.properties
+
+# Built APKs for installing by file
+dist/
+
+# Secrets: never commit these
+google-services.json
+*.jks
+*.keystore
+service-account*.json
+secrets/
+
+# Claude Code local data
+.claude/

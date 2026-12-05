@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">אלבום משפחתי</string>
+    <string name="stage_message">שלב %1$d: האפליקציה מותקנת ועובדת.\nבקרוב: מצגת התמונות של המשפחה.</string>
+    <string name="version_label">גרסה %1$s</string>
+</resources>
