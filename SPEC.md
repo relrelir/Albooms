@@ -146,7 +146,8 @@ tvs/{tvId}/commands/{id} { type: next|prev|pause|play|setAlbum|showPhoto|setInte
 
 ## ממצאי אימות (5.12.2026, אושר על ידי אריאל)
 1. **`drive.file`:** הרשאה לא רגישה. לאנדרואיד יש בחירת תיקייה רשמית (AuthorizationRequest עם PICKER_OAUTH_TRIGGER ו-PICKER_ALLOW_FOLDER_SELECTION). לא מתועד אם אפשר להעלות לתוך תיקייה שנבחרה, ולכן בודקים את זה ראשון בשלב 4. ההרשאה היא לכל משתמש בנפרד, ולכן הוחלט על אלבומים כתווית ועל thumb ב-Firestore. **חלופה אם ההעלאה נכשלת:** כל משתמש מקבל תיקייה בדרייב שלו, והאפליקציה משתפת אותה עם ה-Service Account. מזהה התיקייה נשמר ב-`members/{uid}`, והטלוויזיה קוראת מכל התיקיות. **נבדק בשלב 2:** מסך ההסכמה במצב Production, ו-Verification Center מאשר שלא נדרש אימות, כי אין scopes רגישים. לכן אין תפוגה של 7 ימים. המיתוג לא מאומת, ולכן ייתכן שבמסך הכניסה יוצג הדומיין `family-tv-album.firebaseapp.com` ולא השם "אלבום משפחתי". לא מעלים לוגו, כי לוגו מחייב אימות.
-2. **Service Account:** אין לו מכסת אחסון, והוא רק קורא. קריאה מתיקייה משותפת תיבדק בשלב 3.
+2. **Service Account:** אין לו מכסת אחסון, והוא רק קורא. **נבדק בשלב 3:** הוא קורא את התיקייה המשותפת ואת התמונות שבה.
+   - **הורדה מוקטנת:** הטלוויזיה מורידה את העותק שדרייב מקטין (`thumbnailLink` עם `=s1920`). העותק כבר מסובב נכון ומומר ל-JPEG, כך שגם HEIC מוצג באנדרואיד 8. גודלו כ-400KB, לעומת כ-3.5MB לקובץ המקורי. אם אין עותק כזה, הטלוויזיה מורידה את הקובץ המקורי. מפתח המטמון הוא מזהה הקובץ וה-MD5 שלו, ולא הכתובת, כי הקישור לעותק המוקטן פג אחרי כמה שעות.
    - חסימת יצירת מפתחות כברירת מחדל חלה רק על ארגונים ב-Google Cloud. לפרויקט של חשבון פרטי אין ארגון (נבדק בשלב 2: לפרויקט `family-tv-album` אין ארגון).
    - מי שמחזיק את קובץ ה-APK יכול לחלץ ממנו את המפתח ולקבל גישת קריאה לתיקייה בלבד. זה מקובל לשימוש פרטי.
 3. **Google Photos Picker:** בוטל (צריך אימות של גוגל, תפוגה אחרי 7 ימים במצב Testing, מחיקת מיקום).
@@ -162,7 +163,8 @@ tvs/{tvId}/commands/{id} { type: next|prev|pause|play|setAlbum|showPhoto|setInte
 - Kotlin + Jetpack Compose. בטלוויזיה Compose for TV (`androidx.tv:tv-material`), ובטלפון Material 3.
 - Coil לטעינת תמונות ולמטמון, WorkManager להעלאות ולסנכרון, Room למטמון מקומי של הרשימות.
 - Firebase BoM: Auth ו-Firestore.
-- Drive API v3: Google API Client או REST עם OkHttp. `google-auth-library` ל-Service Account בטלוויזיה. בטלפון: `AuthorizationClient` של Google Identity, לבחירת התיקייה ולטוקן של `drive.file`.
+- Drive API v3: REST עם OkHttp (`DriveClient` ב-`:shared`). ה-Service Account בטלוויזיה חותם בעצמו JWT ומחליף אותו בטוקן, בלי `google-auth-library`: זו ספרייה כבדה שתלויה ב-Guava, והחתימה עצמה היא כ-30 שורות קוד. ב-Coil יש מטמון דיסק של 500MB.
+- רשימת התמונות של הטלוויזיה נשמרת בשלב 3 בקובץ JSON. מעבר ל-Room ייעשה כשיתווספו נתונים מ-Firestore. בטלפון: `AuthorizationClient` של Google Identity, לבחירת התיקייה ולטוקן של `drive.file`.
 - ML Kit Barcode לסריקת ה-QR בטלפון. ספריית ZXing ליצירת ה-QR בטלוויזיה.
 - minSdk 26 (Android 8 ומעלה).
 - Manifest של הטלוויזיה: `LEANBACK_LAUNCHER`, באנר 320x180, `touchscreen required=false`.

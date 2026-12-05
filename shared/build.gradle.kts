@@ -15,3 +15,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // The Drive client talks to the Drive REST API with OkHttp; both apps use it.
+    api(libs.okhttp)
+}

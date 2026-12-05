@@ -15,5 +15,11 @@ object FamilyTv {
     const val UPLOAD_JPEG_QUALITY = 85
 
     /** Shown on both apps until the real screens exist. */
-    const val BUILD_STAGE = 1
+    const val BUILD_STAGE = 3
+
+    /** How often the TV re-reads the Drive folder, to pick up files added without the app. */
+    const val DRIVE_SYNC_INTERVAL_MIN = 30
+
+    /** Disk space the TV may use for cached photos. Oldest-used photos are dropped first. */
+    const val TV_CACHE_MAX_MB = 500
 }

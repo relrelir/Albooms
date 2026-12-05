@@ -9,6 +9,16 @@
 - `deploy-tv.cmd` ו-`deploy-phone.cmd`: בנייה והתקנה בפקודה אחת.
 - `dist/`: קובצי APK מוכנים, להתקנה בשליחת קובץ (נוצרים בכל הרצה של סקריפט התקנה).
 
+## קבצים פרטיים שלא נמצאים ב-git
+כדי לבנות את האפליקציות במחשב צריך את הקבצים הבאים. הם לא נכנסים ל-git, ואם המחשב מתחלף צריך ליצור אותם מחדש.
+- `local.properties`: נתיב ה-SDK (`sdk.dir`) ומזהה התיקייה בדרייב (`drive.folderId`).
+- `secrets/tv-service-account.json`: מפתח הקריאה של הטלוויזיה מהדרייב. יוצרים אותו כך:
+  ```powershell
+  gcloud iam service-accounts keys create secrets/tv-service-account.json --iam-account=tv-drive-reader@family-tv-album.iam.gserviceaccount.com --project=family-tv-album
+  ```
+  בלי הקובץ הזה אפליקציית הטלוויזיה עדיין נבנית, אבל מציגה "חסרה הגדרת הגישה לדרייב".
+- `phone/google-services.json` ו-`tv/google-services.json`: הגדרות Firebase. מורידים אותם בעזרת `firebase apps:sdkconfig`.
+
 ## הכנה חד-פעמית בטלוויזיה
 1. **מצב מפתח:**
    - ב-Google TV: Settings ← System ← About. לוחצים 7 פעמים על Android TV OS build.

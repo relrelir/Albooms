@@ -1,6 +1,14 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+// Machine-specific settings that stay out of git (local.properties).
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use(::load)
 }
 
 android {
@@ -11,8 +19,15 @@ android {
         applicationId = "com.familytv.tv"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "0.3"
+
+        // The shared Drive folder the TV shows: drive.folderId in local.properties.
+        buildConfigField(
+            "String",
+            "DRIVE_FOLDER_ID",
+            "\"${localProperties.getProperty("drive.folderId", "")}\"",
+        )
     }
 
     buildFeatures {
@@ -26,11 +41,47 @@ android {
     }
 }
 
+/**
+ * Copies the TV service account key (secrets/tv-service-account.json, not in git) into the
+ * APK's assets. Without that file the app still builds, and the TV shows a "setup missing" message.
+ */
+abstract class CopyServiceAccountKey : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val keyFile: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        keyFile.files.firstOrNull { it.isFile }?.copyTo(out.resolve("tv_service_account.json"))
+    }
+}
+
+val copyServiceAccountKey = tasks.register<CopyServiceAccountKey>("copyServiceAccountKey") {
+    keyFile.from(rootProject.file("secrets/tv-service-account.json"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            copyServiceAccountKey,
+            CopyServiceAccountKey::outputDir,
+        )
+    }
+}
+
 dependencies {
     implementation(project(":shared"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
@@ -38,4 +89,7 @@ dependencies {
     implementation(libs.tv.material)
     implementation(libs.compose.ui.tooling.preview)
     debugImplementation(libs.compose.ui.tooling)
+
+    implementation(libs.coil)
+    implementation(libs.coil.network.okhttp)
 }

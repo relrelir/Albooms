@@ -1,6 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">אלבום משפחתי</string>
-    <string name="stage_message">שלב %1$d: האפליקציה מותקנת ועובדת.\nבקרוב: מצגת התמונות של המשפחה.</string>
     <string name="version_label">גרסה %1$s</string>
+
+    <string name="status_loading">טוען תמונות מהדרייב…</string>
+    <string name="status_not_configured">בגרסה הזו חסרה הגדרת הגישה לדרייב.\nצריך לבנות את האפליקציה מחדש במחשב, עם קובץ המפתח.</string>
+    <string name="status_empty">אין עדיין תמונות בתיקייה \"%1$s\" בדרייב.</string>
+    <string name="status_no_connection">אין חיבור לדרייב, ואין תמונות שמורות להצגה.\nננסה שוב בעוד כמה דקות.</string>
+
+    <string name="info_main_folder">התיקייה הראשית</string>
+    <string name="info_uploaded_by">הועלתה על ידי %1$s</string>
+    <string name="info_position">%1$d מתוך %2$d</string>
+    <string name="paused">מושהה · OK להמשך</string>
+    <string name="offline">אין אינטרנט · מוצגות תמונות שמורות</string>
 </resources>
