@@ -13,19 +13,24 @@ import com.familytv.phone.PhoneSettings
 import com.familytv.phone.R
 import com.familytv.phone.drive.DriveAccess
 import com.familytv.phone.family.FamilyAccount
+import com.familytv.phone.family.TvPairing
 import com.familytv.phone.upload.QueueItem
 import com.familytv.phone.upload.SentPhoto
 import com.familytv.phone.upload.UploadQueue
 import com.familytv.phone.upload.UploadWorker
+import com.familytv.shared.PairingLink
 import com.google.android.gms.common.api.ApiException
+import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 data class HomeState(
     /** Signed in with Google (Firebase) and Drive access approved. */
@@ -33,6 +38,10 @@ data class HomeState(
     val accountName: String? = null,
     /** Signed in, but not in the family list (members/) yet. */
     val notMember: Boolean = false,
+    /** The family admin: may pair TVs. */
+    val isAdmin: Boolean = false,
+    /** A TV's QR was scanned: ask for its name, then pair it. */
+    val tvToPair: PairingLink? = null,
     val waiting: Int = 0,
     val failed: List<QueueItem> = emptyList(),
     val recent: List<SentPhoto> = emptyList(),
@@ -70,10 +79,13 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** The screen shows again: refresh, and check again whether the admin has added the user. */
+    /**
+     * The screen shows again: refresh, and read the user's place in the family again (the admin may
+     * have added them, and the admin role is read from there too). Two small reads.
+     */
     fun onResume() {
         refresh()
-        if (isSignedIn() && settings.isMember != true && !_state.value.busy) {
+        if (isSignedIn() && !_state.value.busy) {
             viewModelScope.launch { checkMembership() }
         }
     }
@@ -88,6 +100,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     signedIn = isSignedIn(),
                     accountName = settings.accountName,
                     notMember = isSignedIn() && settings.isMember == false,
+                    isAdmin = isSignedIn() && settings.isMember == true && settings.isAdmin,
                     waiting = waiting,
                     failed = failed,
                     recent = recent,
@@ -147,6 +160,59 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** "חיבור טלוויזיה" (admin only): scan the QR the TV shows, then ask for its name. */
+    fun scanTv(activity: Activity) {
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true, message = null) }
+        viewModelScope.launch {
+            val message = try {
+                when (val scan = TvPairing.scan(activity)) {
+                    is TvPairing.Scan.Found -> {
+                        _state.update { it.copy(tvToPair = scan.link) }
+                        null
+                    }
+                    TvPairing.Scan.NotATv -> text(R.string.pair_not_a_tv)
+                    TvPairing.Scan.ScannerDownloading -> text(R.string.pair_scanner_downloading)
+                    TvPairing.Scan.Cancelled -> null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "QR scan failed", e)
+                text(R.string.pair_failed, e.message ?: e.toString())
+            }
+            _state.update { it.copy(busy = false, message = message) }
+        }
+    }
+
+    fun cancelPairTv() = _state.update { it.copy(tvToPair = null) }
+
+    /** The name was given: create the TV in Firestore. The TV sees it within seconds and drops its QR. */
+    fun pairTv(name: String) {
+        val link = _state.value.tvToPair ?: return
+        val uid = account.user?.uid ?: return
+        val tvName = name.trim().ifEmpty { text(R.string.pair_name_default) }
+        _state.update { it.copy(tvToPair = null, busy = true, message = null) }
+        viewModelScope.launch {
+            val message = try {
+                withTimeout(PAIR_TIMEOUT_MILLIS) { TvPairing.pair(link, tvName, uid) }
+                text(R.string.pair_done, tvName)
+            } catch (e: TimeoutCancellationException) {
+                text(R.string.pair_offline)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FirebaseFirestoreException) {
+                Log.w(TAG, "Pairing refused", e)
+                if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) text(R.string.pair_refused)
+                else text(R.string.pair_failed, e.message.orEmpty())
+            } catch (e: Exception) {
+                Log.w(TAG, "Pairing failed", e)
+                text(R.string.pair_failed, e.message ?: e.toString())
+            }
+            _state.update { it.copy(busy = false, message = message) }
+        }
+    }
+
     private suspend fun driveApproved() {
         settings.signedIn = true
         val member = checkMembership()
@@ -170,7 +236,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             Log.w(TAG, "Could not check membership", e)
             return null
         }
-        _state.update { it.copy(notMember = !member) }
+        _state.update { it.copy(notMember = !member, isAdmin = member && settings.isAdmin) }
         if (member && withContext(Dispatchers.IO) { queue.pending().isNotEmpty() }) UploadWorker.start(getApplication())
         return member
     }
@@ -191,5 +257,6 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     private companion object {
         const val TAG = "FamilyTvHome"
+        const val PAIR_TIMEOUT_MILLIS = 20_000L
     }
 }

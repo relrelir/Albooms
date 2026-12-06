@@ -1,10 +1,12 @@
-// Admin writes to Firestore that the apps may not do themselves yet: the family settings,
-// family members and paired TVs (the pairing and family screens come in stages 5 and 7).
+// Admin writes to Firestore that the apps do not do (yet): the family settings, family members
+// (until the family screen of stage 7), and pairing or unpairing a TV by hand. Since stage 5 the
+// admin pairs a TV from the phone app by scanning its QR; `tv` is the fallback.
 // Uses the gcloud sign-in of this PC (the project owner); the access token is never printed.
 //
 //   node scripts/firestore-admin.mjs config <driveFolderId> <adminUid>
 //   node scripts/firestore-admin.mjs member <uid> <name> [admin|member]
 //   node scripts/firestore-admin.mjs tv <tvId> <name> <pairedByUid>
+//   node scripts/firestore-admin.mjs unpair <tvId>      (the TV shows its pairing QR again)
 //   node scripts/firestore-admin.mjs show
 import { execSync } from 'node:child_process';
 
@@ -52,6 +54,13 @@ switch (command) {
     console.log(`tvs/${tvId} written (${name})`);
     break;
   }
+  case 'unpair': {
+    const [tvId] = args;
+    if (!tvId) throw new Error('unpair needs the tvId');
+    await call('DELETE', `tvs/${tvId}`);
+    console.log(`tvs/${tvId} deleted: the TV is no longer paired`);
+    break;
+  }
   case 'show': {
     for (const collection of ['members', 'tvs']) {
       const docs = (await call('GET', collection)).documents ?? [];
@@ -61,6 +70,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('Usage: config <driveFolderId> <adminUid> | member <uid> <name> [admin|member] | tv <tvId> <name> <pairedByUid> | show');
+    console.log('Usage: config <driveFolderId> <adminUid> | member <uid> <name> [admin|member] | tv <tvId> <name> <pairedByUid> | unpair <tvId> | show');
     process.exit(1);
 }

@@ -51,7 +51,10 @@ import java.util.Locale
 private const val CROSSFADE_MILLIS = 1000
 private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d 'ב'MMMM yyyy", Locale.forLanguageTag("he"))
 
-/** Full-screen slideshow, run with the remote: right/left = next/previous, OK = pause and details, Back = exit. */
+/**
+ * Full-screen slideshow, run with the remote: right/left = next/previous, OK = pause and details, Back = exit.
+ * Until the TV is paired, the pairing QR covers it; OK puts that aside for now.
+ */
 @Composable
 fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -67,7 +70,7 @@ fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
                 .background(Color.Black)
                 .focusRequester(focusRequester)
                 .focusable()
-                .onKeyEvent { handleKey(it, viewModel) },
+                .onKeyEvent { handleKey(it, state, viewModel) },
         ) {
             Crossfade(
                 targetState = state.slide,
@@ -96,14 +99,28 @@ fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
                     Badge(stringResource(R.string.offline), Modifier.align(Alignment.TopEnd).padding(48.dp))
                 }
             }
+
+            val pairing = state.pairing
+            if (pairing != null && !state.pairingDismissed) PairingScreen(pairing)
         }
     }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
 
-private fun handleKey(event: KeyEvent, viewModel: SlideshowViewModel): Boolean {
+private fun handleKey(event: KeyEvent, state: SlideshowState, viewModel: SlideshowViewModel): Boolean {
     if (event.type != KeyEventType.KeyDown) return false
+    if (state.pairing != null && !state.pairingDismissed) {
+        // On the pairing screen only OK does something (Back still leaves the app).
+        return when (event.key) {
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                viewModel.dismissPairing()
+                true
+            }
+            Key.Back -> false
+            else -> true
+        }
+    }
     return when (event.key) {
         Key.DirectionRight, Key.MediaNext, Key.MediaFastForward -> {
             viewModel.next()

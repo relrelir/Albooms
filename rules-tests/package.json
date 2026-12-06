@@ -1,0 +1,13 @@
+{
+  "name": "family-tv-rules-tests",
+  "private": true,
+  "description": "Checks firestore.rules in the local Firestore emulator. Run: npm test (from this folder).",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --config ../firebase.json --only firestore --project demo-family-tv \"node --test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.4.0"
+  }
+}

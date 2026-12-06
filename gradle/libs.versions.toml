@@ -21,6 +21,9 @@ coroutinesPlayServices = "1.11.0"
 # Sign-in with Google on the phone (Credential Manager), for Firebase Auth.
 credentials = "1.6.0"
 googleid = "1.2.1"
+# Pairing QR: drawn on the TV with ZXing, scanned on the phone with the Google code scanner (ML Kit).
+zxing = "3.5.4"
+codeScanner = "16.1.0"
 
 [libraries]
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -53,6 +56,8 @@ coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-
 credentials = { module = "androidx.credentials:credentials", version.ref = "credentials" }
 credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -52,19 +52,21 @@ class FamilyAccount(context: Context) {
     }
 
     /**
-     * Reads whether the user is in members/, and the family settings if so. Keeps both in
+     * Reads whether the user is in members/ (and the admin), and the family settings if so. Keeps them in
      * [PhoneSettings]. Needs the network; throws if Firestore cannot be reached.
      */
     suspend fun refresh(): Boolean {
         val uid = user?.uid ?: return false
-        val member = db.document("${FirestoreNames.MEMBERS}/$uid").get().await().exists()
+        val record = db.document("${FirestoreNames.MEMBERS}/$uid").get().await()
+        val member = record.exists()
         settings.isMember = member
+        settings.isAdmin = record.getString(FirestoreNames.Member.ROLE) == FirestoreNames.Member.ROLE_ADMIN
         if (member) {
             db.document(FirestoreNames.FAMILY_CONFIG).get().await()
                 .getString(FirestoreNames.CONFIG_DRIVE_FOLDER_ID)
                 ?.let { settings.configFolderId = it }
         }
-        Log.i(TAG, "Member: $member")
+        Log.i(TAG, "Member: $member${if (settings.isAdmin) " (admin)" else ""}")
         return member
     }
 

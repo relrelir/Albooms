@@ -23,6 +23,21 @@
         <item quantity="other">%1$d תמונות לא נשלחו:</item>
     </plurals>
     <string name="home_retry">לנסות שוב</string>
+
+    <string name="tvs_title">טלוויזיות</string>
+    <string name="tvs_how">כדי לחבר טלוויזיה: פותחים בה את \"אלבום משפחתי\". כל עוד היא לא מחוברת, מופיע בה קוד לסריקה.</string>
+    <string name="tvs_pair">חיבור טלוויזיה</string>
+    <string name="pair_name_title">איך לקרוא לטלוויזיה?</string>
+    <string name="pair_name_label">שם</string>
+    <string name="pair_name_default">טלוויזיה</string>
+    <string name="pair_confirm">חיבור</string>
+    <string name="pair_cancel">ביטול</string>
+    <string name="pair_done">הטלוויזיה \"%1$s\" חוברה ✓ תוך כמה שניות הקוד ייעלם ממנה.</string>
+    <string name="pair_not_a_tv">זה לא קוד של טלוויזיה משפחתית. סורקים את הקוד שמופיע על מסך הטלוויזיה.</string>
+    <string name="pair_scanner_downloading">הסורק עוד יורד לטלפון. נסו שוב בעוד דקה.</string>
+    <string name="pair_refused">החיבור נדחה. אולי הקוד בטלוויזיה כבר התחלף: סורקים שוב את הקוד שמופיע עכשיו.</string>
+    <string name="pair_offline">אין חיבור לאינטרנט. נסו שוב כשיש.</string>
+    <string name="pair_failed">החיבור נכשל: %1$s</string>
     <string name="home_recent">נשלחו לאחרונה</string>
 
     <!-- Share screen -->

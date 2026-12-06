@@ -17,6 +17,7 @@ import coil3.request.SuccessResult
 import coil3.size.Scale
 import coil3.toBitmap
 import com.familytv.shared.FamilyTv
+import com.familytv.shared.PairingLink
 import com.familytv.shared.drive.DriveClient
 import com.familytv.shared.drive.DrivePhoto
 import com.familytv.tv.BuildConfig
@@ -56,6 +57,10 @@ data class SlideshowState(
     val total: Int = 0,
     val paused: Boolean = false,
     val offline: Boolean = false,
+    /** Not paired with the family yet: the QR to show. */
+    val pairing: PairingLink? = null,
+    /** The pairing screen was put aside with OK; it comes back the next time the app opens. */
+    val pairingDismissed: Boolean = false,
 )
 
 /**
@@ -124,7 +129,16 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             viewModelScope.launch { feed.run(::onNewPhotos) }
+            viewModelScope.launch {
+                feed.pairing.collect { link -> _state.update { it.copy(pairing = link) } }
+            }
         }
+    }
+
+    /** Remote OK on the pairing screen: watch the slideshow meanwhile. */
+    fun dismissPairing() {
+        Log.i(TAG, "Remote: pairing screen put aside")
+        _state.update { it.copy(pairingDismissed = true) }
     }
 
     /**

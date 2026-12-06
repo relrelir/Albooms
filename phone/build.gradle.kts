@@ -21,8 +21,8 @@ android {
         applicationId = "com.familytv.phone"
         minSdk = 26
         targetSdk = 37
-        versionCode = 8
-        versionName = "0.5.0"
+        versionCode = 9
+        versionName = "0.6.0"
 
         // The family folder in Drive. The app reads it from Firestore (family/config);
         // drive.folderId in local.properties is the fallback until that has been read once.
@@ -57,6 +57,7 @@ dependencies {
     implementation(libs.credentials)
     implementation(libs.credentials.play.services)
     implementation(libs.googleid)
+    implementation(libs.code.scanner)
 
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)

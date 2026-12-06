@@ -22,6 +22,11 @@ class PhoneSettings(context: Context) {
         get() = if (prefs.contains(KEY_MEMBER)) prefs.getBoolean(KEY_MEMBER, false) else null
         set(value) = prefs.edit { if (value == null) remove(KEY_MEMBER) else putBoolean(KEY_MEMBER, value) }
 
+    /** The user is the family admin (members/{uid}.role), as of the last check. */
+    var isAdmin: Boolean
+        get() = prefs.getBoolean(KEY_ADMIN, false)
+        set(value) = prefs.edit { putBoolean(KEY_ADMIN, value) }
+
     /** The family folder ID from family/config in Firestore, once read. */
     var configFolderId: String?
         get() = prefs.getString(KEY_CONFIG_FOLDER, null)
@@ -34,6 +39,7 @@ class PhoneSettings(context: Context) {
         const val KEY_ACCOUNT = "account"
         const val KEY_SIGNED_IN = "signed_in"
         const val KEY_MEMBER = "member"
+        const val KEY_ADMIN = "admin"
         const val KEY_CONFIG_FOLDER = "config_folder"
     }
 }

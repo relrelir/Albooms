@@ -28,3 +28,6 @@ secrets/
 .claude/
 firebase-debug.log
 *-debug.log
+
+# Rules tests (npm install in rules-tests/)
+node_modules/

@@ -13,4 +13,10 @@
     <string name="info_position">%1$d מתוך %2$d</string>
     <string name="paused">מושהה · OK להמשך</string>
     <string name="offline">אין אינטרנט · מוצגות תמונות שמורות</string>
+
+    <string name="pairing_title">חיבור הטלוויזיה למשפחה</string>
+    <string name="pairing_steps">1. פותחים את \"שלח לטלוויזיה\" בטלפון של אבא\n2. לוחצים \"חיבור טלוויזיה\"\n3. סורקים את הקוד</string>
+    <string name="pairing_why">אחרי החיבור תמונות שנשלחות מהטלפונים יופיעו כאן מיד.</string>
+    <string name="pairing_refresh">הקוד מתחלף כל %1$d דקות</string>
+    <string name="pairing_skip">OK: להמשיך למצגת בינתיים</string>
 </resources>

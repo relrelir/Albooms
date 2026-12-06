@@ -6,9 +6,33 @@ object FirestoreNames {
     const val MEMBERS = "members"
     const val TVS = "tvs"
     const val PHOTOS = "photos"
+    /** pairing/{tvId}: the one-time code an unpaired TV shows as a QR. */
+    const val PAIRING = "pairing"
 
     /** family/config */
     const val CONFIG_DRIVE_FOLDER_ID = "driveFolderId"
+
+    /** members/{uid} */
+    object Member {
+        const val NAME = "name"
+        const val ROLE = "role"
+        const val ROLE_ADMIN = "admin"
+    }
+
+    /** tvs/{tvId}; tvId is the TV's anonymous Firebase user ID. */
+    object Tv {
+        const val NAME = "name"
+        const val PAIRED_BY = "pairedBy"
+        const val PAIRED_AT = "pairedAt"
+        /** The code from the QR the admin scanned; the rules check it against pairing/{tvId}. */
+        const val PAIRING_CODE = "pairingCode"
+    }
+
+    /** pairing/{tvId} */
+    object Pairing {
+        const val CODE = "code"
+        const val CREATED_AT = "createdAt"
+    }
 
     /** photos/{driveFileId} */
     object Photo {

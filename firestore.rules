@@ -1,8 +1,14 @@
 rules_version = '2';
 
-// Stage 4: family members (members/{uid}) send photo records; a paired TV (tvs/{its uid}) reads them.
-// Members, TVs and family/config are written only by the admin, from outside the apps
-// (scripts/firestore-admin.mjs) until the pairing and family screens exist (stages 5 and 7).
+// Who may do what (SPEC.md, "Firebase" and "צימוד טלוויזיה"):
+// - Family members (members/{uid}) read everything, send photo records, hide photos and send
+//   commands to the TVs. The admin (role 'admin') also manages members, TVs and albums.
+// - A TV signs in anonymously. Before pairing it may only offer a pairing code (pairing/{its uid}).
+//   The admin pairs it by scanning its QR, which creates tvs/{its uid}; from then on it reads,
+//   writes its own state and lastSeen, deletes its own commands, and adds records for files
+//   found in Drive (source 'drive').
+// - Anyone else: nothing. tests in rules-tests/ check this in the Firestore emulator.
+// family/config is written only from outside the apps (scripts/firestore-admin.mjs).
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -10,26 +16,78 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isMember() {
-      return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    function memberPath(uid) {
+      return /databases/$(database)/documents/members/$(uid);
     }
 
-    // A TV signs in anonymously; it is paired once tvs/{its uid} exists.
+    function isMember() {
+      return signedIn() && exists(memberPath(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return isMember() && get(memberPath(request.auth.uid)).data.role == 'admin';
+    }
+
+    // A TV is paired once tvs/{its uid} exists.
     function isTv() {
       return signedIn() && exists(/databases/$(database)/documents/tvs/$(request.auth.uid));
     }
 
-    // A photo record as the phone writes it after the upload to Drive.
-    function isSharedPhoto(data) {
+    function isThisTv(tvId) {
+      return signedIn() && request.auth.uid == tvId && isTv();
+    }
+
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    function isName(value, maxSize) {
+      return value is string && value.size() > 0 && value.size() <= maxSize;
+    }
+
+    function isAlbumRef(value) {
+      return value == null
+        || (value is string && exists(/databases/$(database)/documents/albums/$(value)));
+    }
+
+    // ---- Photos ----
+
+    function photoFields(data) {
       return data.keys().hasOnly(['albumId', 'uploaderUid', 'takenAt', 'uploadedAt', 'updatedAt',
                                   'width', 'height', 'hidden', 'source', 'sourceHash', 'thumb'])
+        && data.updatedAt == request.time
+        && data.width is int && data.height is int
+        && data.hidden is bool
+        && data.sourceHash is string && data.sourceHash.size() <= 100
+        && data.thumb is bytes && data.thumb.size() <= 100 * 1024;
+    }
+
+    // A record as the phone writes it after uploading to Drive.
+    function isSharedPhoto(data) {
+      return photoFields(data)
         && data.uploaderUid == request.auth.uid
         && data.source == 'share'
         && data.hidden == false
-        && data.updatedAt == request.time
-        && data.width is int && data.height is int
-        && data.sourceHash is string && data.sourceHash.size() <= 100
-        && data.thumb is bytes && data.thumb.size() <= 100 * 1024;
+        && isAlbumRef(data.get('albumId', null));
+    }
+
+    // A record the TV makes for a file added to Drive without the app (for example from a computer).
+    function isDrivePhoto(data) {
+      return photoFields(data)
+        && data.get('uploaderUid', null) == null
+        && data.source == 'drive'
+        && isAlbumRef(data.get('albumId', null));
+    }
+
+    // ---- Pairing ----
+
+    // The QR the admin scanned is the one this TV shows now: same code, at most 15 minutes old.
+    function pairingCodeMatches(tvId, code) {
+      let path = /databases/$(database)/documents/pairing/$(tvId);
+      return code is string
+        && exists(path)
+        && get(path).data.code == code
+        && request.time < get(path).data.createdAt + duration.value(15, 'm');
     }
 
     match /family/config {
@@ -38,19 +96,102 @@ service cloud.firestore {
 
     match /members/{uid} {
       // Anyone signed in may check whether they are a member (the answer may be "no such document").
-      allow read: if signedIn() && (request.auth.uid == uid || isMember());
+      // The TV shows who sent each photo.
+      allow read: if signedIn() && (request.auth.uid == uid || isMember() || isTv());
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'email', 'color', 'role'])
+        && isName(request.resource.data.name, 40)
+        && request.resource.data.role in ['admin', 'member']
+        // The admin cannot take away their own admin role by mistake.
+        && (uid != request.auth.uid || request.resource.data.role == 'admin');
+      allow delete: if isAdmin() && uid != request.auth.uid;
+    }
+
+    match /pairing/{tvId} {
+      // An unpaired TV offers a one-time code, shown on screen as a QR.
+      allow create, update: if signedIn() && request.auth.uid == tvId
+        && request.resource.data.keys().hasOnly(['code', 'createdAt'])
+        && request.resource.data.code is string
+        && request.resource.data.code.size() >= 16 && request.resource.data.code.size() <= 64
+        && request.resource.data.createdAt == request.time;
+      allow read: if signedIn() && request.auth.uid == tvId;
+      allow delete: if (signedIn() && request.auth.uid == tvId) || isAdmin();
     }
 
     match /tvs/{tvId} {
       allow read: if isMember() || (signedIn() && request.auth.uid == tvId);
+      // Pairing: the admin scanned this TV's QR.
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'pairedBy', 'pairedAt', 'pairingCode'])
+        && isName(request.resource.data.name, 40)
+        && request.resource.data.pairedBy == request.auth.uid
+        && request.resource.data.pairedAt == request.time
+        && pairingCodeMatches(tvId, request.resource.data.pairingCode);
+      allow update: if
+        // The TV says it is alive.
+        (isThisTv(tvId) && onlyChanges(['lastSeen']) && request.resource.data.lastSeen == request.time)
+        // A phone has "עכשיו בטלוויזיה" open, so the TV reports every photo until then.
+        || (isMember() && onlyChanges(['viewerUntil'])
+            && request.resource.data.viewerUntil is timestamp
+            && request.resource.data.viewerUntil <= request.time + duration.value(1, 'h'))
+        || (isAdmin() && onlyChanges(['name']) && isName(request.resource.data.name, 40));
+      allow delete: if isAdmin();
+
+      match /state/{doc} {
+        allow read: if isMember() || isThisTv(tvId);
+        allow create, update: if isThisTv(tvId) && doc == 'current'
+          && request.resource.data.keys().hasOnly(['currentPhotoId', 'albumId', 'playing',
+                                                    'intervalSec', 'order', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      match /commands/{commandId} {
+        allow create: if isMember()
+          && exists(/databases/$(database)/documents/tvs/$(tvId))
+          && request.resource.data.keys().hasOnly(['type', 'payload', 'createdBy', 'createdAt'])
+          && request.resource.data.type in ['next', 'prev', 'pause', 'play', 'setAlbum',
+                                            'showPhoto', 'setInterval']
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdAt == request.time;
+        // The TV carries out its commands and deletes them.
+        allow read, delete: if isThisTv(tvId);
+      }
     }
 
     match /photos/{photoId} {
       allow read: if isMember() || isTv();
-      allow create: if isMember() && isSharedPhoto(request.resource.data);
-      // Sending again after a lost answer rewrites the same record.
-      allow update: if isMember() && resource.data.uploaderUid == request.auth.uid
-        && isSharedPhoto(request.resource.data);
+      allow create: if (isMember() && isSharedPhoto(request.resource.data))
+        || (isTv() && isDrivePhoto(request.resource.data) && request.resource.data.hidden == false);
+      allow update: if
+        // Sending again after a lost answer rewrites the same record.
+        (isMember() && resource.data.uploaderUid == request.auth.uid
+          && isSharedPhoto(request.resource.data))
+        // Hide or restore a photo, or move it to another album.
+        || (isMember() && onlyChanges(['hidden', 'albumId', 'updatedAt'])
+          && request.resource.data.hidden is bool
+          && isAlbumRef(request.resource.data.get('albumId', null))
+          && request.resource.data.updatedAt == request.time)
+        // The TV refreshes its own Drive records, but never un-hides one.
+        || (isTv() && resource.data.source == 'drive' && isDrivePhoto(request.resource.data)
+          && request.resource.data.hidden == resource.data.hidden);
+      allow delete: if isAdmin();
+    }
+
+    match /albums/{albumId} {
+      allow read: if isMember() || isTv();
+      allow create: if (isAdmin()
+          && request.resource.data.keys().hasOnly(['name', 'coverPhotoId', 'createdBy'])
+          && isName(request.resource.data.name, 60)
+          && request.resource.data.createdBy == request.auth.uid)
+        // An album for a subfolder added to Drive from a computer.
+        || (isTv()
+          && request.resource.data.keys().hasOnly(['name', 'driveFolderId', 'coverPhotoId', 'createdBy'])
+          && isName(request.resource.data.name, 60)
+          && request.resource.data.driveFolderId is string
+          && request.resource.data.createdBy == request.auth.uid);
+      allow update: if isAdmin() && onlyChanges(['name', 'coverPhotoId'])
+        && isName(request.resource.data.name, 60);
+      allow delete: if isAdmin();
     }
   }
 }
