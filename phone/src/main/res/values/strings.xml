@@ -9,7 +9,7 @@
     <string name="home_signed_in_as">מחובר: %1$s</string>
     <string name="home_signed_in">מחובר. אפשר לשלוח תמונות.</string>
     <string name="home_signed_in_no_name">מחובר לגוגל ✓</string>
-    <string name="home_not_member">עדיין לא ברשימת המשפחה. בקשו מאבא להוסיף אתכם, ואז פתחו את האפליקציה שוב.</string>
+    <string name="home_not_member">עדיין לא ברשימת המשפחה. נשלחה בקשה להצטרף, וכשהיא תאושר פותחים את האפליקציה שוב.</string>
     <string name="home_sign_in_cancelled">ההתחברות בוטלה.</string>
     <string name="home_sign_in_error">ההתחברות נכשלה: %1$d\n%2$s</string>
     <string name="home_how_to_send">איך שולחים: בגלריה, בוואטסאפ או בגוגל תמונות בוחרים תמונה או כמה תמונות, לוחצים \"שיתוף\" ובוחרים \"שלח לטלוויזיה\".</string>
@@ -40,11 +40,15 @@
     <string name="pair_failed">החיבור נכשל: %1$s</string>
     <string name="home_recent">נשלחו לאחרונה</string>
 
+    <!-- Albums -->
+    <string name="album_none">בלי אלבום</string>
+    <string name="album_all">כל התמונות</string>
+
     <!-- Remote control -->
     <string name="remote_title">עכשיו בטלוויזיה</string>
     <string name="remote_no_tv">עוד לא חוברה טלוויזיה.</string>
     <string name="remote_waiting">מחכה לטלוויזיה…</string>
-    <string name="remote_not_answering">הטלוויזיה לא עונה. אולי היא כבויה, או ש"אלבום משפחתי" סגור בה.</string>
+    <string name="remote_not_answering">הטלוויזיה לא עונה. אולי היא כבויה, או ש\"אלבום משפחתי\" סגור בה.</string>
     <string name="remote_from">נשלחה על ידי %1$s</string>
     <string name="remote_from_drive">נוספה ישירות לדרייב</string>
     <string name="remote_no_preview">עוד אין תצוגה מקדימה לתמונה הזאת</string>
@@ -54,7 +58,7 @@
     <string name="remote_play">המשך</string>
     <string name="remote_next">הבאה</string>
     <string name="remote_hide">הסתר מהטלוויזיה</string>
-    <string name="remote_hidden_done">התמונה הוסתרה. אפשר להחזיר אותה מ"תמונות מוסתרות".</string>
+    <string name="remote_hidden_done">התמונה הוסתרה. אפשר להחזיר אותה מ\"תמונות מוסתרות\".</string>
     <string name="remote_hidden_list">תמונות מוסתרות</string>
     <string name="remote_hidden_empty">אין תמונות מוסתרות.</string>
     <string name="remote_restore">להחזיר</string>
@@ -62,6 +66,64 @@
     <string name="remote_close">סגירה</string>
     <string name="remote_offline">אין חיבור לאינטרנט כרגע. זה יתבצע כשהחיבור יחזור.</string>
     <string name="remote_failed">לא הצליח: %1$s</string>
+    <string name="remote_album">מה מוצג:</string>
+    <string name="remote_settings">זמן וסדר הצגה</string>
+    <string name="remote_settings_close">סגירת ההגדרות</string>
+    <string name="remote_interval">כמה זמן כל תמונה:</string>
+    <string name="remote_seconds">%1$d שנ׳</string>
+    <string name="remote_order">סדר:</string>
+    <string name="remote_order_random">אקראי</string>
+    <string name="remote_order_date">לפי תאריך</string>
+
+    <!-- Family (admin) -->
+    <string name="family_title">המשפחה</string>
+    <string name="family_requests">מבקשים להצטרף:</string>
+    <string name="family_approve">אישור</string>
+    <string name="family_decline">דחייה</string>
+    <string name="family_admin_name">%1$s (מנהל)</string>
+    <string name="family_remove">הסרה</string>
+    <string name="family_how">מי שמתקין את האפליקציה ומתחבר עם גוגל מופיע כאן כבקשה להצטרף.</string>
+    <string name="family_approve_title">אישור הצטרפות</string>
+    <string name="family_approve_name">השם שיופיע בטלוויזיה</string>
+    <string name="family_share_title">נשאר צעד אחד</string>
+    <string name="family_share_text">האישור נשמר ✓\nעכשיו משתפים את התיקייה המשפחתית בדרייב עם %1$s, בהרשאת \"עורך\". בלי השיתוף אי אפשר לשלוח תמונות מהחשבון הזה.</string>
+    <string name="family_share_open">פתיחת התיקייה בדרייב</string>
+    <string name="family_share_later">אחר כך</string>
+    <string name="family_share_copied">המייל הועתק. בדרייב: \"שיתוף\", מדביקים אותו ובוחרים \"עורך\".</string>
+    <string name="family_no_browser">לא נמצאה אפליקציה שפותחת את דרייב.</string>
+    <string name="family_remove_title">הסרה מהמשפחה</string>
+    <string name="family_remove_text">להסיר את %1$s מהמשפחה? התמונות שכבר נשלחו יישארו. כדאי גם להפסיק את שיתוף התיקייה בדרייב.</string>
+    <string name="family_removed">%1$s כבר לא ברשימת המשפחה.</string>
+
+    <!-- Shared gallery -->
+    <string name="home_gallery">הגלריה המשותפת</string>
+    <string name="gallery_title">הגלריה המשותפת</string>
+    <string name="gallery_back">חזרה</string>
+    <plurals name="gallery_count">
+        <item quantity="one">תמונה אחת</item>
+        <item quantity="other">%1$d תמונות</item>
+    </plurals>
+    <string name="gallery_empty">אין כאן עדיין תמונות.</string>
+    <string name="gallery_offline">אין חיבור לאינטרנט. מוצגות התמונות שכבר שמורות בטלפון.</string>
+    <string name="gallery_tv">טלוויזיה:</string>
+    <string name="gallery_all_albums">כל האלבומים</string>
+    <string name="gallery_album_count">%1$s (%2$d)</string>
+    <string name="gallery_all_senders">כולם</string>
+    <string name="gallery_from_drive">מהדרייב</string>
+    <string name="gallery_unknown_sender">מישהו מהמשפחה</string>
+    <string name="gallery_date">תאריך: %1$s</string>
+    <string name="gallery_album">אלבום:</string>
+    <string name="gallery_show_now">הצג עכשיו בטלוויזיה</string>
+    <string name="gallery_show_now_done">התמונה תוצג בטלוויזיה תוך כמה שניות.</string>
+    <string name="gallery_moved">התמונה הועברה.</string>
+    <string name="gallery_hidden_done">התמונה הוסתרה. אפשר להחזיר אותה מ\"תמונות מוסתרות\" במסך הראשי.</string>
+    <string name="gallery_manage_albums">ניהול אלבומים</string>
+    <string name="gallery_new_album">אלבום חדש</string>
+    <string name="gallery_rename">שינוי שם</string>
+    <string name="gallery_album_name">שם האלבום</string>
+    <string name="gallery_save">שמירה</string>
+    <string name="gallery_album_created">האלבום \"%1$s\" נוצר.</string>
+    <string name="gallery_album_renamed">השם עודכן.</string>
 
     <!-- Share screen -->
     <string name="share_title">שליחה לטלוויזיה</string>
@@ -70,6 +132,7 @@
         <item quantity="other">%1$d תמונות</item>
     </plurals>
     <string name="share_send">שלח</string>
+    <string name="share_album_label">לאלבום:</string>
     <string name="share_cancel">ביטול</string>
     <string name="share_close">סגור</string>
     <string name="share_try_again">לנסות שוב</string>
@@ -85,7 +148,7 @@
     <string name="share_done_failed">לא הצלחתי לקרוא: %1$s</string>
     <string name="share_sign_in_needed">כדי לשלוח צריך להתחבר עם גוגל ולאשר.</string>
     <string name="share_no_network">אין אינטרנט כרגע. נסו שוב כשיהיה חיבור.</string>
-    <string name="share_not_member">עדיין לא ברשימת המשפחה, ולכן אי אפשר לשלוח. בקשו מאבא להוסיף אתכם.</string>
+    <string name="share_not_member">עדיין לא ברשימת המשפחה, ולכן אי אפשר לשלוח. נשלחה בקשה להצטרף; אחרי האישור אפשר לשלוח.</string>
     <string name="share_google_error">שגיאה מגוגל: %1$d\n%2$s</string>
 
     <!-- Notifications -->

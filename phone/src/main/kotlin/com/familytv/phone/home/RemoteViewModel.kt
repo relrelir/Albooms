@@ -9,8 +9,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.familytv.phone.PhoneSettings
 import com.familytv.phone.R
+import com.familytv.phone.family.Albums
 import com.familytv.phone.family.TvRemote
+import com.familytv.shared.FamilyTv
 import com.familytv.shared.FirestoreNames.Command
+import com.familytv.shared.FirestoreNames.State
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -50,6 +53,11 @@ data class RemoteState(
     val tvId: String? = null,
     val now: NowShowing? = null,
     val playing: Boolean = true,
+    /** How the TV plays, as it last reported: album (null: all photos), seconds per photo, order. */
+    val albumId: String? = null,
+    val intervalSec: Int = FamilyTv.DEFAULT_INTERVAL_SEC,
+    val order: String = State.ORDER_RANDOM,
+    val albums: List<Albums.Info> = emptyList(),
     /** Whether the TV answered since the screen opened; null while waiting. */
     val answering: Boolean? = null,
     /** The hidden photos, while their list is open. */
@@ -86,7 +94,10 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             }
             val tvId = tvs.firstOrNull { it.id == settings.tvId }?.id ?: tvs.firstOrNull()?.id
             _state.update { it.copy(loading = false, tvs = tvs, tvId = tvId) }
-            if (tvId != null) follow(tvId)
+            if (tvId != null) {
+                launch { loadAlbums() }
+                follow(tvId)
+            }
         }
     }
 
@@ -111,6 +122,24 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
     fun previous() = send(Command.PREV)
 
     fun togglePlay() = send(if (_state.value.playing) Command.PAUSE else Command.PLAY)
+
+    /** Which album the TV shows; null for all photos. */
+    fun chooseAlbum(albumId: String?) = send(Command.SET_ALBUM, mapOf(Command.PAYLOAD_ALBUM_ID to albumId))
+
+    fun setInterval(seconds: Int) = send(Command.SET_INTERVAL, mapOf(Command.PAYLOAD_INTERVAL_SEC to seconds))
+
+    fun setOrder(order: String) = send(Command.SET_ORDER, mapOf(Command.PAYLOAD_ORDER to order))
+
+    private suspend fun loadAlbums() {
+        try {
+            val albums = Albums.list()
+            _state.update { it.copy(albums = albums) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read the albums", e)
+        }
+    }
 
     /** Hides the photo on screen from every TV; the TV moves on at once. The file stays in Drive. */
     fun hideCurrent() {
@@ -187,7 +216,15 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         if (shown == null) return
         // The TV reports at once when a phone starts watching; an older report means it is off.
         val fresh = shown.updatedAtMillis?.let { it >= since - CLOCK_SLACK_MILLIS } == true
-        _state.update { it.copy(playing = shown.playing, answering = if (fresh) true else it.answering) }
+        _state.update {
+            it.copy(
+                playing = shown.playing,
+                albumId = shown.albumId,
+                intervalSec = shown.intervalSec,
+                order = shown.order,
+                answering = if (fresh) true else it.answering,
+            )
+        }
         val photoId = shown.photoId ?: return
         if (photoId == _state.value.now?.photoId) return
         val now = try {
@@ -208,12 +245,12 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(now = now) }
     }
 
-    private fun send(type: String) {
+    private fun send(type: String, payload: Map<String, Any?>? = null) {
         val tvId = _state.value.tvId ?: return
         val uid = Firebase.auth.currentUser?.uid ?: return
         _state.update { it.copy(message = null) }
         viewModelScope.launch {
-            val error = attempt { TvRemote.send(tvId, type, uid).await() }
+            val error = attempt { TvRemote.send(tvId, type, uid, payload).await() }
             if (error != null) _state.update { it.copy(message = error) }
         }
     }

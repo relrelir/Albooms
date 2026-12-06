@@ -6,6 +6,9 @@ object FirestoreNames {
     const val MEMBERS = "members"
     const val TVS = "tvs"
     const val PHOTOS = "photos"
+    const val ALBUMS = "albums"
+    /** joinRequests/{uid}: someone signed in who asks to join the family; the admin approves. */
+    const val JOIN_REQUESTS = "joinRequests"
     /** pairing/{tvId}: the one-time code an unpaired TV shows as a QR. */
     const val PAIRING = "pairing"
     /** tvs/{tvId}/state/current: what the TV shows now. */
@@ -20,8 +23,29 @@ object FirestoreNames {
     /** members/{uid} */
     object Member {
         const val NAME = "name"
+        const val EMAIL = "email"
+        const val COLOR = "color"
         const val ROLE = "role"
         const val ROLE_ADMIN = "admin"
+        const val ROLE_MEMBER = "member"
+    }
+
+    /** joinRequests/{uid} */
+    object JoinRequest {
+        const val NAME = "name"
+        const val EMAIL = "email"
+        const val CREATED_AT = "createdAt"
+    }
+
+    /** albums/{albumId}: a label on photos (photos.albumId), not a Drive folder. */
+    object Album {
+        const val NAME = "name"
+        /** Only for an album the TV made from a Drive subfolder. */
+        const val DRIVE_FOLDER_ID = "driveFolderId"
+        const val COVER_PHOTO_ID = "coverPhotoId"
+        const val CREATED_BY = "createdBy"
+        /** As in firestore.rules. */
+        const val MAX_NAME = 60
     }
 
     /** tvs/{tvId}; tvId is the TV's anonymous Firebase user ID. */
@@ -44,6 +68,8 @@ object FirestoreNames {
         const val ORDER = "order"
         const val UPDATED_AT = "updatedAt"
         const val ORDER_RANDOM = "random"
+        /** By the date the photo was taken (or added), oldest first. */
+        const val ORDER_DATE = "date"
     }
 
     /** tvs/{tvId}/commands/{id} */
@@ -56,6 +82,19 @@ object FirestoreNames {
         const val PREV = "prev"
         const val PAUSE = "pause"
         const val PLAY = "play"
+        /** payload: { albumId: id or null for all photos } */
+        const val SET_ALBUM = "setAlbum"
+        /** payload: { photoId } */
+        const val SHOW_PHOTO = "showPhoto"
+        /** payload: { intervalSec } */
+        const val SET_INTERVAL = "setInterval"
+        /** payload: { order: random or date } */
+        const val SET_ORDER = "setOrder"
+
+        const val PAYLOAD_ALBUM_ID = "albumId"
+        const val PAYLOAD_PHOTO_ID = "photoId"
+        const val PAYLOAD_INTERVAL_SEC = "intervalSec"
+        const val PAYLOAD_ORDER = "order"
     }
 
     /** pairing/{tvId} */

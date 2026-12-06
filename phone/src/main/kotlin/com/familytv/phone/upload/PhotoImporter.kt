@@ -28,7 +28,8 @@ class PhotoImporter(context: Context, private val queue: UploadQueue) {
     private val appContext = context.applicationContext
     private val resolver = appContext.contentResolver
 
-    fun import(uri: Uri): ImportResult {
+    /** Copies the photo into the queue, to be sent into [albumId] (null: no album). */
+    fun import(uri: Uri, albumId: String?): ImportResult {
         val name = displayName(uri) ?: uri.lastPathSegment ?: "photo"
         val file = queue.newIncomingFile()
         val hash = try {
@@ -48,7 +49,7 @@ class PhotoImporter(context: Context, private val queue: UploadQueue) {
             file.delete()
             return ImportResult.Duplicate(name)
         }
-        return ImportResult.Added(queue.add(file, hash, name, resolver.getType(uri)))
+        return ImportResult.Added(queue.add(file, hash, name, resolver.getType(uri), albumId))
     }
 
     /**

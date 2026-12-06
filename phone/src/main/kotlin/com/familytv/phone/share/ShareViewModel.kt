@@ -18,6 +18,7 @@ import androidx.lifecycle.viewModelScope
 import com.familytv.phone.PhoneSettings
 import com.familytv.phone.R
 import com.familytv.phone.drive.DriveAccess
+import com.familytv.phone.family.Albums
 import com.familytv.phone.family.FamilyAccount
 import com.familytv.phone.upload.ImportResult
 import com.familytv.phone.upload.PhotoImporter
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface SharePhase {
     data object Ready : SharePhase
@@ -47,6 +49,10 @@ data class ShareState(
     val phase: SharePhase = SharePhase.Ready,
     /** Google's account and consent screen, to open now. */
     val signInScreen: PendingIntent? = null,
+    /** The family's albums, once read; empty when there are none (or no connection). */
+    val albums: List<Albums.Info> = emptyList(),
+    /** The album to send into; null for none. */
+    val albumId: String? = null,
 )
 
 /** The share screen: copies the shared photos into the upload queue and starts sending. */
@@ -71,6 +77,26 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val previews = shared.take(MAX_PREVIEWS).mapNotNull { loadPreview(it) }
             _state.update { it.copy(previews = previews) }
+        }
+        loadAlbums()
+    }
+
+    fun chooseAlbum(albumId: String?) = _state.update { it.copy(albumId = albumId) }
+
+    /** The album choice, starting from the last album used. Without a connection: no albums, no wait. */
+    private fun loadAlbums() {
+        if (account.user == null || settings.isMember != true) return
+        viewModelScope.launch {
+            val albums = try {
+                withTimeoutOrNull(ALBUMS_TIMEOUT_MILLIS) { Albums.list() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.i(TAG, "No albums: $e")
+                null
+            } ?: return@launch
+            val last = settings.lastAlbumId?.takeIf { id -> albums.any { it.id == id } }
+            _state.update { it.copy(albums = albums, albumId = it.albumId ?: last) }
         }
     }
 
@@ -143,6 +169,8 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun importAll() {
+        val albumId = _state.value.albumId
+        settings.lastAlbumId = albumId
         var added = 0
         var duplicates = 0
         val failed = mutableListOf<String>()
@@ -150,7 +178,7 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
             queue.cleanIncoming()
             uris.forEachIndexed { index, uri ->
                 _state.update { it.copy(phase = SharePhase.Working(index, uris.size)) }
-                when (val result = importer.import(uri)) {
+                when (val result = importer.import(uri, albumId)) {
                     is ImportResult.Added -> added++
                     is ImportResult.Duplicate -> duplicates++
                     is ImportResult.Failed -> failed += result.name
@@ -194,5 +222,6 @@ class ShareViewModel(app: Application) : AndroidViewModel(app) {
         const val TAG = "FamilyTvShare"
         const val MAX_PREVIEWS = 8
         const val PREVIEW_PX = 240
+        const val ALBUMS_TIMEOUT_MILLIS = 5_000L
     }
 }

@@ -16,6 +16,7 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.firestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -45,7 +46,6 @@ class FamilyAccount(context: Context) {
         }
         val google = GoogleIdTokenCredential.createFrom(credential.data)
         val user = checkNotNull(auth.signInWithCredential(GoogleAuthProvider.getCredential(google.idToken, null)).await().user)
-        // The UID is what the admin adds to members/ (until the family screen exists, stage 7).
         Log.i(TAG, "Signed in to Firebase, uid ${user.uid}")
         settings.accountName = user.email ?: google.id
         return user
@@ -65,6 +65,15 @@ class FamilyAccount(context: Context) {
             db.document(FirestoreNames.FAMILY_CONFIG).get().await()
                 .getString(FirestoreNames.CONFIG_DRIVE_FOLDER_ID)
                 ?.let { settings.configFolderId = it }
+        } else {
+            // Not in the family list: ask the admin to add them (again each time, in case it was declined).
+            try {
+                user?.let { Family.askToJoin(it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not send the request to join", e)
+            }
         }
         Log.i(TAG, "Member: $member${if (settings.isAdmin) " (admin)" else ""}")
         return member

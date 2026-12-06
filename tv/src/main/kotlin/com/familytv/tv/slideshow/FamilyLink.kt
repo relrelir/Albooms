@@ -2,8 +2,8 @@ package com.familytv.tv.slideshow
 
 import android.content.Context
 import android.util.Log
-import com.familytv.shared.FamilyTv
 import com.familytv.shared.FirestoreNames
+import com.familytv.shared.FirestoreNames.Album
 import com.familytv.shared.FirestoreNames.Command
 import com.familytv.shared.FirestoreNames.Photo
 import com.familytv.shared.FirestoreNames.State
@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -42,6 +43,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.security.SecureRandom
 import java.util.Date
@@ -58,7 +60,9 @@ import kotlin.coroutines.resume
  * - reports what it shows in tvs/{tvId}/state/current: on every photo while a phone has
  *   "עכשיו בטלוויזיה" open (tvs/{tvId}.viewerUntil is in the future), otherwise only when it
  *   pauses or resumes, to save writes;
- * - adds records, with thumbnails, for photos put in the Drive folder without the app.
+ * - adds records, with thumbnails, for photos put in the Drive folder without the app, and an
+ *   album for each Drive subfolder;
+ * - knows the albums and the family members' names, for the album menu and the photo details.
  *
  * All callbacks and calls happen on the main thread.
  */
@@ -66,23 +70,32 @@ class FamilyLink(context: Context) {
     private val auth = Firebase.auth
     private val db = Firebase.firestore
     private val random = SecureRandom()
-    private val records = RecordStore(context.applicationContext)
+    private val store = RecordStore(context.applicationContext)
     private val addingRecords = Mutex()
 
     private val _pairing = MutableStateFlow<PairingLink?>(null)
     /** While the TV is not paired: what its QR holds. Null once paired (or before Firestore answers). */
     val pairing: StateFlow<PairingLink?> = _pairing.asStateFlow()
 
-    private val _hidden = MutableStateFlow(records.hiddenIds())
-    /** Drive file IDs of photos hidden from the TV. Known from the last run before Firestore answers. */
-    val hidden: StateFlow<Set<String>> = _hidden.asStateFlow()
+    private val _records = MutableStateFlow(store.all())
+    /** Photo records by Drive file ID: hidden, album, sender. Known from the last run before Firestore answers. */
+    val records: StateFlow<Map<String, RecordInfo>> = _records.asStateFlow()
+
+    private val _albums = MutableStateFlow<List<AlbumInfo>>(emptyList())
+    /** The family's albums, by name. */
+    val albums: StateFlow<List<AlbumInfo>> = _albums.asStateFlow()
+    /** The albums were read from the server, so a missing one really is missing. */
+    private val albumsLoaded = MutableStateFlow(false)
+
+    private val _memberNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    /** Family members' names by user ID, to show who sent a photo. */
+    val memberNames: StateFlow<Map<String, String>> = _memberNames.asStateFlow()
 
     /** This TV's ID once paired; before that Firestore refuses its writes. */
     private var pairedTvId: String? = null
     private var viewerUntilMillis: Long? = null
-    private var shownPhotoId: String? = null
     /** Null until the slideshow reports for the first time. */
-    private var playing: Boolean? = null
+    private var reported: Report? = null
     /** Photos already announced as new ("id@updatedAt"), so a repeated snapshot does not jump again. */
     private val announced = HashSet<String>()
 
@@ -90,8 +103,8 @@ class FamilyLink(context: Context) {
         /** Photos just sent from a phone, newest last. */
         fun onNewPhotos(ids: List<String>)
 
-        /** A command from a phone, one of [Command]'s types. */
-        fun onCommand(type: String)
+        /** A command from a phone: one of [Command]'s types, with its payload. */
+        fun onCommand(type: String, payload: Map<String, Any?>)
 
         /** The TV is up to date with the photo records: a good time for [addDriveRecords]. */
         fun onRecordsReady()
@@ -125,6 +138,8 @@ class FamilyLink(context: Context) {
                             coroutineScope {
                                 launch { keepListening("Photo records") { listenForRecords(events) } }
                                 launch { keepListening("Commands") { listenForCommands(user.uid, events) } }
+                                launch { keepListening("Albums") { listenForAlbums() } }
+                                launch { keepListening("Members") { listenForMembers() } }
                             }
                         } else {
                             pairedTvId = null
@@ -143,13 +158,25 @@ class FamilyLink(context: Context) {
         }
     }
 
-    /** The slideshow now shows [photoId], playing or paused. */
-    fun reportShown(photoId: String, playing: Boolean) {
-        val playingChanged = playing != this.playing
-        val photoChanged = photoId != shownPhotoId
-        shownPhotoId = photoId
-        this.playing = playing
-        if (playingChanged || (photoChanged && isWatched())) writeState()
+    /** What the slideshow shows now and how it plays, for tvs/{tvId}/state/current. */
+    data class Report(
+        val photoId: String,
+        val playing: Boolean,
+        val albumId: String?,
+        val intervalSec: Int,
+        val order: String,
+    )
+
+    /**
+     * The slideshow changed. Written to Firestore when how it plays changed (pause, album, time,
+     * order), and on a new photo only while a phone watches.
+     */
+    fun report(report: Report) {
+        val before = reported
+        reported = report
+        if (before == null || report.copy(photoId = before.photoId) != before || (report.photoId != before.photoId && isWatched())) {
+            writeState()
+        }
     }
 
     /**
@@ -158,37 +185,73 @@ class FamilyLink(context: Context) {
      * phone may still be writing their record. At most [MAX_NEW_RECORDS] per call.
      */
     suspend fun addDriveRecords(photos: List<DrivePhoto>, drive: DriveClient) {
-        if (pairedTvId == null || !records.caughtUp) return
+        val tvId = pairedTvId ?: return
+        if (!store.caughtUp) return
         if (!addingRecords.tryLock()) return
         try {
             val cutoff = System.currentTimeMillis() - RECORD_GRACE_MILLIS
             val missing = photos
-                .filter { !records.knows(it.id) && it.createdAtMillis in 1..cutoff }
+                .filter { !store.knows(it.id) && it.createdAtMillis in 1..cutoff }
                 .take(MAX_NEW_RECORDS)
             if (missing.isEmpty()) return
+            // A subfolder's album must be known (or made) first; without the album list, wait for the next sync.
+            if (missing.any { it.albumFolderId != null } &&
+                withTimeoutOrNull(WRITE_TIMEOUT_MILLIS) { albumsLoaded.first { it } } == null
+            ) {
+                return
+            }
             Log.i(TAG, "Adding records for ${missing.size} photos found in Drive")
-            val done = mutableListOf<String>()
+            val done = mutableMapOf<String, RecordInfo>()
+            val folderAlbums = HashMap<String, String?>()
             for (photo in missing) {
-                val thumb = withContext(Dispatchers.IO) { thumbnail(photo, drive) } ?: continue
                 try {
-                    withTimeout(WRITE_TIMEOUT_MILLIS) {
-                        db.collection(FirestoreNames.PHOTOS).document(photo.id).set(driveRecord(photo, thumb)).await()
+                    val folderId = photo.albumFolderId
+                    val albumId = if (folderId == null) {
+                        null
+                    } else {
+                        folderAlbums.getOrPut(folderId) { albumForFolder(folderId, photo.albumName, tvId) } ?: continue
                     }
-                    done += photo.id
+                    val thumb = withContext(Dispatchers.IO) { thumbnail(photo, drive) } ?: continue
+                    withTimeout(WRITE_TIMEOUT_MILLIS) {
+                        db.collection(FirestoreNames.PHOTOS).document(photo.id)
+                            .set(driveRecord(photo, thumb, albumId)).await()
+                    }
+                    done[photo.id] = RecordInfo(hidden = false, albumId = albumId, uploaderUid = null)
                 } catch (e: TimeoutCancellationException) {
                     Log.w(TAG, "Firestore is slow; adding the other records next time")
                     break
                 } catch (e: FirebaseFirestoreException) {
                     Log.w(TAG, "Record for ${photo.id} refused: ${e.code}")
                     // A phone wrote it meanwhile, or Firestore will never take it: do not try again.
-                    if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) done += photo.id
+                    if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                        done[photo.id] = RecordInfo(hidden = false, albumId = null, uploaderUid = null)
+                    }
                 }
             }
-            records.addKnown(done)
+            _records.value = store.addCreated(done)
             Log.i(TAG, "Added ${done.size} records")
         } finally {
             addingRecords.unlock()
         }
+    }
+
+    /** The album made for Drive subfolder [folderId], made now if there is none. Null if that fails. */
+    private suspend fun albumForFolder(folderId: String, folderName: String?, tvId: String): String? {
+        _albums.value.firstOrNull { it.driveFolderId == folderId }?.let { return it.id }
+        val name = folderName?.trim()?.take(Album.MAX_NAME)?.ifEmpty { null } ?: return null
+        val ref = db.collection(FirestoreNames.ALBUMS).document()
+        withTimeout(WRITE_TIMEOUT_MILLIS) {
+            ref.set(
+                mapOf(
+                    Album.NAME to name,
+                    Album.DRIVE_FOLDER_ID to folderId,
+                    Album.COVER_PHOTO_ID to null,
+                    Album.CREATED_BY to tvId,
+                ),
+            ).await()
+        }
+        Log.i(TAG, "Made an album for a Drive subfolder")
+        return ref.id
     }
 
     private fun isWatched(): Boolean = viewerUntilMillis?.let { it > System.currentTimeMillis() } == true
@@ -209,16 +272,16 @@ class FamilyLink(context: Context) {
 
     private fun writeState() {
         val tvId = pairedTvId ?: return
-        val photoId = shownPhotoId ?: return
+        val report = reported ?: return
         db.collection(FirestoreNames.TVS).document(tvId)
             .collection(FirestoreNames.STATE).document(FirestoreNames.STATE_CURRENT)
             .set(
                 mapOf(
-                    State.CURRENT_PHOTO_ID to photoId,
-                    State.ALBUM_ID to null,
-                    State.PLAYING to (playing ?: true),
-                    State.INTERVAL_SEC to FamilyTv.DEFAULT_INTERVAL_SEC,
-                    State.ORDER to State.ORDER_RANDOM,
+                    State.CURRENT_PHOTO_ID to report.photoId,
+                    State.ALBUM_ID to report.albumId,
+                    State.PLAYING to report.playing,
+                    State.INTERVAL_SEC to report.intervalSec,
+                    State.ORDER to report.order,
                     State.UPDATED_AT to FieldValue.serverTimestamp(),
                 ),
             )
@@ -280,9 +343,9 @@ class FamilyLink(context: Context) {
      */
     private suspend fun listenForRecords(events: Events): FirebaseFirestoreException =
         suspendCancellableCoroutine { cont ->
-            val since = records.lastSeen()
+            val since = store.lastSeen()
             var ready = false
-            Log.i(TAG, if (records.caughtUp) "Listening for photo records after $since" else "Reading all photo records once")
+            Log.i(TAG, if (store.caughtUp) "Listening for photo records after $since" else "Reading all photo records once")
             val registration = db.collection(FirestoreNames.PHOTOS)
                 .whereGreaterThan(Photo.UPDATED_AT, since)
                 .orderBy(Photo.UPDATED_AT, Query.Direction.ASCENDING)
@@ -293,15 +356,19 @@ class FamilyLink(context: Context) {
                         return@addSnapshotListener
                     }
                     if (snapshot == null) return@addSnapshotListener
-                    val wasCaughtUp = records.caughtUp
+                    val wasCaughtUp = store.caughtUp
                     val complete = !snapshot.metadata.isFromCache
                     val (removed, changed) = snapshot.documentChanges.partition { it.type == DocumentChange.Type.REMOVED }
                     if (removed.isNotEmpty() || changed.isNotEmpty() || (complete && !wasCaughtUp)) {
-                        _hidden.value = records.apply(
+                        _records.value = store.apply(
                             changed.map {
                                 RecordStore.Record(
                                     id = it.document.id,
-                                    hidden = it.document.getBoolean(Photo.HIDDEN) == true,
+                                    info = RecordInfo(
+                                        hidden = it.document.getBoolean(Photo.HIDDEN) == true,
+                                        albumId = it.document.getString(Photo.ALBUM_ID),
+                                        uploaderUid = it.document.getString(Photo.UPLOADER_UID),
+                                    ),
                                     updatedAt = it.document.getTimestamp(Photo.UPDATED_AT),
                                 )
                             },
@@ -361,7 +428,9 @@ class FamilyLink(context: Context) {
                         val type = doc.getString(Command.TYPE).orEmpty()
                         if (live) {
                             Log.i(TAG, "Command from a phone: $type")
-                            events.onCommand(type)
+                            @Suppress("UNCHECKED_CAST")
+                            val payload = doc.get(Command.PAYLOAD) as? Map<String, Any?> ?: emptyMap()
+                            events.onCommand(type, payload)
                         } else {
                             Log.i(TAG, "Dropping an old command: $type")
                         }
@@ -371,6 +440,37 @@ class FamilyLink(context: Context) {
                 }
             cont.invokeOnCancellation { registration.remove() }
         }
+
+    /** The albums, kept sorted by name, until Firestore reports an error. */
+    private suspend fun listenForAlbums(): FirebaseFirestoreException = suspendCancellableCoroutine { cont ->
+        val registration = db.collection(FirestoreNames.ALBUMS)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) {
+                    if (cont.isActive) cont.resume(error)
+                    return@addSnapshotListener
+                }
+                if (snapshot == null) return@addSnapshotListener
+                _albums.value = snapshot.documents
+                    .map { AlbumInfo(it.id, it.getString(Album.NAME).orEmpty(), it.getString(Album.DRIVE_FOLDER_ID)) }
+                    .sortedBy { it.name }
+                if (!snapshot.metadata.isFromCache) albumsLoaded.value = true
+            }
+        cont.invokeOnCancellation { registration.remove() }
+    }
+
+    /** The family members' names, until Firestore reports an error. */
+    private suspend fun listenForMembers(): FirebaseFirestoreException = suspendCancellableCoroutine { cont ->
+        val registration = db.collection(FirestoreNames.MEMBERS).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                if (cont.isActive) cont.resume(error)
+                return@addSnapshotListener
+            }
+            _memberNames.value = snapshot?.documents.orEmpty()
+                .mapNotNull { doc -> doc.getString(FirestoreNames.Member.NAME)?.let { doc.id to it } }
+                .toMap()
+        }
+        cont.invokeOnCancellation { registration.remove() }
+    }
 
     /** Drive's own small copy of the photo, already upright. Null if Drive has none yet. */
     private fun thumbnail(photo: DrivePhoto, drive: DriveClient): ByteArray? {
@@ -384,8 +484,8 @@ class FamilyLink(context: Context) {
         }
     }
 
-    private fun driveRecord(photo: DrivePhoto, thumb: ByteArray): Map<String, Any?> = mapOf(
-        Photo.ALBUM_ID to null,
+    private fun driveRecord(photo: DrivePhoto, thumb: ByteArray, albumId: String?): Map<String, Any?> = mapOf(
+        Photo.ALBUM_ID to albumId,
         Photo.UPLOADER_UID to null,
         Photo.TAKEN_AT to photo.takenAtMillis?.let { Timestamp(Date(it)) },
         Photo.UPLOADED_AT to Timestamp(Date(photo.createdAtMillis)),

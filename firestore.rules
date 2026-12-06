@@ -7,6 +7,7 @@ rules_version = '2';
 //   The admin pairs it by scanning its QR, which creates tvs/{its uid}; from then on it reads,
 //   writes its own state and lastSeen, deletes its own commands, and adds records for files
 //   found in Drive (source 'drive').
+// - Someone signed in with Google who is not in the family may only ask to join (joinRequests/{uid}).
 // - Anyone else: nothing. tests in rules-tests/ check this in the Firestore emulator.
 // family/config is written only from outside the apps (scripts/firestore-admin.mjs).
 service cloud.firestore {
@@ -107,6 +108,19 @@ service cloud.firestore {
       allow delete: if isAdmin() && uid != request.auth.uid;
     }
 
+    // Someone signed in with Google but not in the family asks to join. The admin sees the request
+    // in the app and adds them to members/, or deletes it. The email is the one Google confirmed.
+    match /joinRequests/{uid} {
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && !isMember()
+        && request.resource.data.keys().hasOnly(['name', 'email', 'createdAt'])
+        && isName(request.resource.data.name, 60)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+      allow read, delete: if (signedIn() && request.auth.uid == uid) || isAdmin();
+    }
+
     match /pairing/{tvId} {
       // An unpaired TV offers a one-time code, shown on screen as a QR.
       allow create, update: if signedIn() && request.auth.uid == tvId
@@ -150,7 +164,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/tvs/$(tvId))
           && request.resource.data.keys().hasOnly(['type', 'payload', 'createdBy', 'createdAt'])
           && request.resource.data.type in ['next', 'prev', 'pause', 'play', 'setAlbum',
-                                            'showPhoto', 'setInterval']
+                                            'showPhoto', 'setInterval', 'setOrder']
           && request.resource.data.createdBy == request.auth.uid
           && request.resource.data.createdAt == request.time;
         // The TV carries out its commands and deletes them.

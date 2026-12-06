@@ -32,6 +32,11 @@ class PhoneSettings(context: Context) {
         get() = prefs.getString(KEY_CONFIG_FOLDER, null)
         set(value) = prefs.edit { putString(KEY_CONFIG_FOLDER, value) }
 
+    /** The album chosen the last time photos were sent: the share screen offers it again. */
+    var lastAlbumId: String?
+        get() = prefs.getString(KEY_LAST_ALBUM, null)
+        set(value) = prefs.edit { putString(KEY_LAST_ALBUM, value) }
+
     /** The TV the remote control works on, when the family has more than one. */
     var tvId: String?
         get() = prefs.getString(KEY_TV, null)
@@ -47,5 +52,6 @@ class PhoneSettings(context: Context) {
         const val KEY_ADMIN = "admin"
         const val KEY_CONFIG_FOLDER = "config_folder"
         const val KEY_TV = "tv"
+        const val KEY_LAST_ALBUM = "last_album"
     }
 }

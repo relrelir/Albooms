@@ -18,6 +18,8 @@ data class QueueItem(
     val ready: ReadyPhoto? = null,
     /** Set when the photo failed for good (for example, it cannot be read). Cleared by a retry. */
     val error: String? = null,
+    /** The album chosen on the share screen; null for none. */
+    val albumId: String? = null,
 )
 
 /** A photo after shrinking: what the upload and the Firestore record need. */
@@ -73,13 +75,14 @@ class UploadQueue(context: Context) {
 
     /** Moves [file] (from [newIncomingFile]) into the queue. */
     @Synchronized
-    fun add(file: File, sourceHash: String, displayName: String, mimeType: String?): QueueItem {
+    fun add(file: File, sourceHash: String, displayName: String, mimeType: String?, albumId: String?): QueueItem {
         val item = QueueItem(
             id = UUID.randomUUID().toString(),
             sourceHash = sourceHash,
             displayName = displayName,
             mimeType = mimeType,
             addedAt = System.currentTimeMillis(),
+            albumId = albumId,
         )
         val dir = dirOf(item.id).apply { mkdirs() }
         if (!file.renameTo(File(dir, "original"))) {
@@ -139,6 +142,7 @@ class UploadQueue(context: Context) {
             .put("mimeType", item.mimeType)
             .put("addedAt", item.addedAt)
             .put("error", item.error)
+            .put("albumId", item.albumId)
         item.ready?.let {
             json.put(
                 "ready",
@@ -169,6 +173,7 @@ class UploadQueue(context: Context) {
                 )
             },
             error = json.optStringOrNull("error"),
+            albumId = json.optStringOrNull("albumId"),
         )
     }
 

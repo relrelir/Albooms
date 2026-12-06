@@ -23,6 +23,8 @@ data class DrivePhoto(
     /** Size as shown (already turned upright), from Drive's image metadata, if known. */
     val width: Int? = null,
     val height: Int? = null,
+    /** The ID of the subfolder named [albumName]. */
+    val albumFolderId: String? = null,
 ) {
     /** The same file with the same content always gets the same key, so cached copies survive new links. */
     val cacheKey: String get() = "drive:$id:$version"
@@ -42,6 +44,7 @@ data class DrivePhoto(
         .putOpt("thumbnailLink", thumbnailLink)
         .putOpt("width", width)
         .putOpt("height", height)
+        .putOpt("albumFolderId", albumFolderId)
 
     companion object {
         fun fromJson(o: JSONObject) = DrivePhoto(
@@ -56,6 +59,7 @@ data class DrivePhoto(
             thumbnailLink = o.stringOrNull("thumbnailLink"),
             width = if (o.isNull("width")) null else o.getInt("width"),
             height = if (o.isNull("height")) null else o.getInt("height"),
+            albumFolderId = o.stringOrNull("albumFolderId"),
         )
 
         fun listToJson(photos: List<DrivePhoto>): String =

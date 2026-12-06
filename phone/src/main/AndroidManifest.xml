@@ -28,6 +28,11 @@
             </intent-filter>
         </activity>
 
+        <!-- "הגלריה המשותפת", opened from the main screen. -->
+        <activity
+            android:name=".gallery.GalleryActivity"
+            android:exported="false" />
+
         <!-- "שלח לטלוויזיה" in the share menu of the gallery, WhatsApp, Google Photos and others. -->
         <activity
             android:name=".share.ShareActivity"

@@ -31,12 +31,13 @@ class DriveClient(private val http: OkHttpClient) {
      */
     fun listPhotos(rootFolderId: String): List<DrivePhoto> {
         val photos = mutableListOf<DrivePhoto>()
-        val folders = ArrayDeque<Pair<String, String?>>() // folder id to album name
+        val folders = ArrayDeque<Folder>()
         val seen = HashSet<String>()
-        folders.add(rootFolderId to null)
+        folders.add(Folder(rootFolderId, albumId = null, albumName = null))
 
         while (folders.isNotEmpty()) {
-            val (folderId, album) = folders.removeFirst()
+            val folder = folders.removeFirst()
+            val folderId = folder.id
             if (!seen.add(folderId)) continue
             var pageToken: String? = null
             do {
@@ -55,9 +56,14 @@ class DriveClient(private val http: OkHttpClient) {
                 for (i in 0 until files.length()) {
                     val file = files.getJSONObject(i)
                     if (file.getString("mimeType") == FOLDER_MIME) {
-                        folders.add(file.getString("id") to (album ?: file.getString("name")))
+                        // A top subfolder is an album; deeper ones belong to it.
+                        val id = file.getString("id")
+                        folders.add(
+                            if (folder.albumId != null) Folder(id, folder.albumId, folder.albumName)
+                            else Folder(id, albumId = id, albumName = file.getString("name")),
+                        )
                     } else {
-                        photos += parsePhoto(file, album)
+                        photos += parsePhoto(file, folder)
                     }
                 }
                 pageToken = page.stringOrNull("nextPageToken")
@@ -140,7 +146,10 @@ class DriveClient(private val http: OkHttpClient) {
         }
     }
 
-    private fun parsePhoto(file: JSONObject, album: String?): DrivePhoto {
+    /** A folder to read, and the album (top subfolder) it belongs to; none for the main folder. */
+    private class Folder(val id: String, val albumId: String?, val albumName: String?)
+
+    private fun parsePhoto(file: JSONObject, folder: Folder): DrivePhoto {
         val modified = file.stringOrNull("modifiedTime")
         val image = file.optJSONObject("imageMediaMetadata")
         val sideways = image?.optInt("rotation", 0)?.let { it % 2 == 1 } ?: false
@@ -151,7 +160,8 @@ class DriveClient(private val http: OkHttpClient) {
             name = file.getString("name"),
             mimeType = file.getString("mimeType"),
             version = file.stringOrNull("md5Checksum") ?: modified ?: "0",
-            albumName = album,
+            albumName = folder.albumName,
+            albumFolderId = folder.albumId,
             takenAtMillis = parseExifTime(image?.stringOrNull("time")),
             createdAtMillis = file.stringOrNull("createdTime")?.let { Instant.parse(it).toEpochMilli() } ?: 0L,
             ownerName = file.optJSONArray("owners")?.optJSONObject(0)?.stringOrNull("displayName"),

@@ -16,6 +16,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.familytv.phone.AlbumPicker
 import com.familytv.phone.PhoneTheme
 import com.familytv.phone.R
 import kotlinx.coroutines.delay
@@ -151,6 +153,17 @@ private fun ShareScreen(viewModel: ShareViewModel, onClose: () -> Unit) {
 
             when (phase) {
                 SharePhase.Ready -> {
+                    if (state.albums.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(R.string.share_album_label), style = MaterialTheme.typography.bodyLarge)
+                            AlbumPicker(
+                                albums = state.albums,
+                                selectedId = state.albumId,
+                                noneLabel = stringResource(R.string.album_none),
+                                onSelect = viewModel::chooseAlbum,
+                            )
+                        }
+                    }
                     Button(onClick = onSend, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.share_send))
                     }

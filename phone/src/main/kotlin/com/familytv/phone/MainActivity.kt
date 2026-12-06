@@ -1,5 +1,6 @@
 package com.familytv.phone
 
+import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
@@ -62,11 +63,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.familytv.phone.gallery.GalleryActivity
+import com.familytv.phone.home.FamilyCard
 import com.familytv.phone.home.HiddenPhoto
 import com.familytv.phone.home.HomeState
 import com.familytv.phone.home.HomeViewModel
 import com.familytv.phone.home.RemoteState
 import com.familytv.phone.home.RemoteViewModel
+import com.familytv.shared.FamilyTv
+import com.familytv.shared.FirestoreNames.State
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -114,7 +119,15 @@ private fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
 
             val activity = LocalActivity.current
             AccountCard(state, onSignIn = { activity?.let(viewModel::signIn) })
-            if (state.isMember) RemoteCard()
+            if (state.isMember) {
+                RemoteCard()
+                OutlinedButton(
+                    onClick = { activity?.startActivity(Intent(activity, GalleryActivity::class.java)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.home_gallery))
+                }
+            }
             if (state.signedIn && !state.notMember) {
                 Text(
                     stringResource(R.string.home_how_to_send),
@@ -124,6 +137,7 @@ private fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
             }
             QueueCard(state, onRetry = viewModel::retryFailed)
             if (state.isAdmin) {
+                FamilyCard()
                 TvsCard(busy = state.busy, onPair = { activity?.let(viewModel::scanTv) })
             }
 
@@ -329,6 +343,58 @@ private fun NowOnTv(state: RemoteState, remote: RemoteViewModel) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(stringResource(R.string.remote_hide))
+    }
+    PlaySettings(state, remote)
+}
+
+/** What the TV shows (album), seconds per photo and order. Each change is a command to the TV. */
+@Composable
+private fun PlaySettings(state: RemoteState, remote: RemoteViewModel) {
+    if (state.albums.isNotEmpty()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.remote_album), style = MaterialTheme.typography.bodyMedium)
+            AlbumPicker(
+                albums = state.albums,
+                selectedId = state.albumId,
+                noneLabel = stringResource(R.string.album_all),
+                onSelect = remote::chooseAlbum,
+            )
+        }
+    }
+    var open by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }) {
+        Text(stringResource(if (open) R.string.remote_settings_close else R.string.remote_settings))
+    }
+    if (!open) return
+    Text(stringResource(R.string.remote_interval), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+    ) {
+        FamilyTv.INTERVAL_CHOICES_SEC.forEach { seconds ->
+            FilterChip(
+                selected = seconds == state.intervalSec,
+                onClick = { remote.setInterval(seconds) },
+                label = { Text(stringResource(R.string.remote_seconds, seconds)) },
+            )
+        }
+    }
+    Text(stringResource(R.string.remote_order), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        FilterChip(
+            selected = state.order == State.ORDER_RANDOM,
+            onClick = { remote.setOrder(State.ORDER_RANDOM) },
+            label = { Text(stringResource(R.string.remote_order_random)) },
+        )
+        FilterChip(
+            selected = state.order == State.ORDER_DATE,
+            onClick = { remote.setOrder(State.ORDER_DATE) },
+            label = { Text(stringResource(R.string.remote_order_date)) },
+        )
     }
 }
 

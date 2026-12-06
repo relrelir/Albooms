@@ -8,11 +8,20 @@
     <string name="status_empty">אין עדיין תמונות בתיקייה \"%1$s\" בדרייב.</string>
     <string name="status_no_connection">אין חיבור לדרייב, ואין תמונות שמורות להצגה.\nננסה שוב בעוד כמה דקות.</string>
 
-    <string name="info_main_folder">התיקייה הראשית</string>
-    <string name="info_uploaded_by">הועלתה על ידי %1$s</string>
+    <string name="info_no_album">תמונות המשפחה</string>
+    <string name="info_uploaded_by">נשלחה על ידי %1$s</string>
     <string name="info_position">%1$d מתוך %2$d</string>
     <string name="paused">מושהה · OK להמשך</string>
     <string name="offline">אין אינטרנט · מוצגות תמונות שמורות</string>
+
+    <string name="album_all">כל התמונות</string>
+    <string name="album_count">%1$d תמונות</string>
+    <string name="menu_title">איזה אלבום להציג?</string>
+    <string name="menu_hint">למעלה ולמטה לבחירה · OK להצגה · חזרה לסגירה</string>
+    <string name="album_badge">אלבום: %1$s</string>
+    <string name="interval_notice">%1$d שניות לכל תמונה</string>
+    <string name="order_date_notice">לפי תאריך, מהישנה לחדשה</string>
+    <string name="order_random_notice">בסדר אקראי</string>
 
     <string name="pairing_title">חיבור הטלוויזיה למשפחה</string>
     <string name="pairing_steps">1. פותחים את \"שלח לטלוויזיה\" בטלפון של אבא\n2. לוחצים \"חיבור טלוויזיה\"\n3. סורקים את הקוד</string>

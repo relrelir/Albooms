@@ -8,11 +8,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -61,8 +63,10 @@ fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
 
-    // While paused, Back resumes the slideshow instead of leaving the app.
-    BackHandler(enabled = state.paused) { viewModel.togglePause() }
+    // While paused, Back resumes the slideshow instead of leaving the app; on the album menu it closes it.
+    BackHandler(enabled = state.paused || state.menu != null) {
+        if (state.menu != null) viewModel.closeMenu() else viewModel.togglePause()
+    }
 
     LifecycleStartEffect(viewModel) {
         viewModel.onScreenStarted()
@@ -100,11 +104,19 @@ fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
                 if (state.paused) {
                     InfoOverlay(slide, state.position, state.total, Modifier.align(Alignment.BottomCenter))
                     Badge(stringResource(R.string.paused), Modifier.align(Alignment.TopStart).padding(48.dp))
+                    state.albumName?.let {
+                        Badge(stringResource(R.string.album_badge, it), Modifier.align(Alignment.TopCenter).padding(48.dp))
+                    }
                 }
                 if (state.offline) {
                     Badge(stringResource(R.string.offline), Modifier.align(Alignment.TopEnd).padding(48.dp))
                 }
             }
+
+            state.notice?.let {
+                Badge(it, Modifier.align(Alignment.TopCenter).padding(48.dp))
+            }
+            state.menu?.let { AlbumMenuPanel(it, Modifier.align(Alignment.CenterStart)) }
 
             val pairing = state.pairing
             if (pairing != null && !state.pairingDismissed) PairingScreen(pairing)
@@ -127,7 +139,29 @@ private fun handleKey(event: KeyEvent, state: SlideshowState, viewModel: Slidesh
             else -> true
         }
     }
+    state.menu?.let {
+        return when (event.key) {
+            Key.DirectionUp -> {
+                viewModel.moveMenu(-1)
+                true
+            }
+            Key.DirectionDown -> {
+                viewModel.moveMenu(1)
+                true
+            }
+            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                viewModel.chooseFromMenu()
+                true
+            }
+            Key.Back -> false
+            else -> true
+        }
+    }
     return when (event.key) {
+        Key.DirectionUp, Key.DirectionDown -> {
+            viewModel.openMenu()
+            true
+        }
         Key.DirectionRight, Key.MediaNext, Key.MediaFastForward -> {
             viewModel.next()
             true
@@ -182,9 +216,9 @@ private fun InfoOverlay(slide: Slide, position: Int, total: Int, modifier: Modif
     val date = remember(photo.id) {
         DATE_FORMAT.format(Instant.ofEpochMilli(photo.displayDateMillis).atZone(ZoneId.systemDefault()))
     }
-    val album = photo.albumName ?: stringResource(R.string.info_main_folder)
+    val album = slide.albumName ?: stringResource(R.string.info_no_album)
     // Names are often in English. Isolate them so they don't pull nearby numbers out of the Hebrew order.
-    val uploader = photo.ownerName?.let { stringResource(R.string.info_uploaded_by, "⁨$it⁩") }
+    val uploader = slide.senderName?.let { stringResource(R.string.info_uploaded_by, "⁨$it⁩") }
     val place = stringResource(R.string.info_position, position, total)
 
     Column(
@@ -202,6 +236,54 @@ private fun InfoOverlay(slide: Slide, position: Int, total: Int, modifier: Modif
         )
     }
 }
+
+/** The album menu: all photos, then each album with photos to show. The remote's line is highlighted. */
+@Composable
+private fun AlbumMenuPanel(menu: AlbumMenu, modifier: Modifier = Modifier) {
+    val first = (menu.selected - MENU_LINES / 2).coerceIn(0, (menu.items.size - MENU_LINES).coerceAtLeast(0))
+    Column(
+        modifier = modifier
+            .padding(48.dp)
+            .width(520.dp)
+            .background(Color.Black.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
+            .padding(32.dp),
+    ) {
+        Text(stringResource(R.string.menu_title), style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(16.dp))
+        menu.items.drop(first).take(MENU_LINES).forEachIndexed { offset, item ->
+            val selected = first + offset == menu.selected
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (selected) Color.White.copy(alpha = 0.2f) else Color.Transparent,
+                        RoundedCornerShape(12.dp),
+                    )
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    item.name ?: stringResource(R.string.album_all),
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    stringResource(R.string.album_count, item.count),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White.copy(alpha = 0.6f),
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            stringResource(R.string.menu_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.6f),
+        )
+    }
+}
+
+private const val MENU_LINES = 7
 
 @Composable
 private fun Badge(text: String, modifier: Modifier = Modifier) {

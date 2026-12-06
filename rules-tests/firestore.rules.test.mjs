@@ -26,6 +26,8 @@ const KID = 'kid-uid';
 const OUTSIDER = 'outsider-uid';
 const PAIRED_TV = 'paired-tv-uid';
 const NEW_TV = 'new-tv-uid';
+const NEWCOMER = 'newcomer-uid';
+const NEWCOMER_EMAIL = 'newcomer@example.com';
 const CODE = 'Abcdefghij0123456789';
 
 let env;
@@ -55,6 +57,9 @@ beforeEach(async () => {
 });
 
 const as = (uid) => env.authenticatedContext(uid).firestore();
+// Signed in with Google, as the phone app does (the TVs sign in anonymously).
+const withGoogle = (uid, email) =>
+  env.authenticatedContext(uid, { email, firebase: { sign_in_provider: 'google.com' } }).firestore();
 const anonymous = () => env.unauthenticatedContext().firestore();
 
 function sharedPhoto(uid, updatedAt = serverTimestamp()) {
@@ -161,6 +166,7 @@ describe('family members', () => {
   test('send commands to a paired TV only, and not read them', async () => {
     const db = as(KID);
     await assertSucceeds(setDoc(doc(db, `tvs/${PAIRED_TV}/commands/c2`), command(KID)));
+    await assertSucceeds(setDoc(doc(db, `tvs/${PAIRED_TV}/commands/c5`), { ...command(KID), type: 'setOrder', payload: { order: 'date' } }));
     await assertFails(setDoc(doc(db, `tvs/${NEW_TV}/commands/c2`), command(KID)));
     await assertFails(setDoc(doc(db, `tvs/${PAIRED_TV}/commands/c3`), command(ADMIN)));
     await assertFails(setDoc(doc(db, `tvs/${PAIRED_TV}/commands/c4`), { ...command(KID), type: 'format' }));
@@ -185,6 +191,38 @@ describe('family members', () => {
     await assertFails(setDoc(doc(db, 'albums/new'), { name: 'שלי', coverPhotoId: null, createdBy: KID }));
     await assertFails(deleteDoc(doc(db, `tvs/${PAIRED_TV}`)));
     await assertFails(deleteDoc(doc(db, 'photos/kid-photo')));
+  });
+});
+
+describe('joining the family', () => {
+  const request = (name = 'דודה', email = NEWCOMER_EMAIL) => ({ name, email, createdAt: serverTimestamp() });
+
+  test('someone signed in with Google asks to join, only for themselves', async () => {
+    const db = withGoogle(NEWCOMER, NEWCOMER_EMAIL);
+    await assertSucceeds(setDoc(doc(db, `joinRequests/${NEWCOMER}`), request()));
+    await assertSucceeds(getDoc(doc(db, `joinRequests/${NEWCOMER}`)));
+    await assertFails(setDoc(doc(db, `joinRequests/${OUTSIDER}`), request()));
+    await assertFails(setDoc(doc(db, `joinRequests/${NEWCOMER}`), request('דודה', 'other@example.com')));
+    await assertFails(setDoc(doc(db, `joinRequests/${NEWCOMER}`), { ...request(), role: 'admin' }));
+    await assertFails(getDocs(collection(db, 'joinRequests')));
+    await assertFails(getDoc(doc(db, 'photos/kid-photo')));
+  });
+
+  test('a TV or a member does not ask', async () => {
+    await assertFails(setDoc(doc(as(NEW_TV), `joinRequests/${NEW_TV}`), request('טלוויזיה', null)));
+    await assertFails(setDoc(doc(withGoogle(KID, 'kid@example.com'), `joinRequests/${KID}`), request('ילד', 'kid@example.com')));
+  });
+
+  test('the admin sees the requests and adds the person in one write', async () => {
+    await assertSucceeds(setDoc(doc(withGoogle(NEWCOMER, NEWCOMER_EMAIL), `joinRequests/${NEWCOMER}`), request()));
+    await assertFails(getDocs(collection(as(KID), 'joinRequests')));
+    const admin = as(ADMIN);
+    await assertSucceeds(getDocs(collection(admin, 'joinRequests')));
+    const batch = writeBatch(admin);
+    batch.set(doc(admin, `members/${NEWCOMER}`), { name: 'דודה', email: NEWCOMER_EMAIL, color: '#81C784', role: 'member' });
+    batch.delete(doc(admin, `joinRequests/${NEWCOMER}`));
+    await assertSucceeds(batch.commit());
+    await assertSucceeds(getDoc(doc(withGoogle(NEWCOMER, NEWCOMER_EMAIL), 'photos/kid-photo')));
   });
 });
 

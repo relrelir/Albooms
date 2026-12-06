@@ -1,5 +1,6 @@
 package com.familytv.phone.family
 
+import com.familytv.shared.FamilyTv
 import com.familytv.shared.FirestoreNames
 import com.familytv.shared.FirestoreNames.Command
 import com.familytv.shared.FirestoreNames.Photo
@@ -24,8 +25,15 @@ object TvRemote {
 
     data class Tv(val id: String, val name: String)
 
-    /** tvs/{tvId}/state/current as the TV last wrote it. */
-    data class Shown(val photoId: String?, val playing: Boolean, val updatedAtMillis: Long?)
+    /** tvs/{tvId}/state/current as the TV last wrote it. [albumId] null: all photos. */
+    data class Shown(
+        val photoId: String?,
+        val playing: Boolean,
+        val updatedAtMillis: Long?,
+        val albumId: String?,
+        val intervalSec: Int,
+        val order: String,
+    )
 
     /** The parts of photos/{id} the phone shows. [uploaderUid] is null for a file added to Drive without the app. */
     class PhotoInfo(val id: String, val thumb: ByteArray?, val uploaderUid: String?, val hidden: Boolean)
@@ -56,6 +64,9 @@ object TvRemote {
                             photoId = snapshot.getString(State.CURRENT_PHOTO_ID),
                             playing = snapshot.getBoolean(State.PLAYING) != false,
                             updatedAtMillis = snapshot.getTimestamp(State.UPDATED_AT)?.toDate()?.time,
+                            albumId = snapshot.getString(State.ALBUM_ID),
+                            intervalSec = snapshot.getLong(State.INTERVAL_SEC)?.toInt() ?: FamilyTv.DEFAULT_INTERVAL_SEC,
+                            order = snapshot.getString(State.ORDER) ?: State.ORDER_RANDOM,
                         ),
                     )
                 }
@@ -79,11 +90,11 @@ object TvRemote {
     }
 
     /** A remote-control button: one of [Command]'s types. The TV carries it out and deletes it. */
-    fun send(tvId: String, type: String, uid: String): Task<*> =
+    fun send(tvId: String, type: String, uid: String, payload: Map<String, Any?>? = null): Task<*> =
         db.collection(FirestoreNames.TVS).document(tvId).collection(FirestoreNames.COMMANDS).add(
             mapOf(
                 Command.TYPE to type,
-                Command.PAYLOAD to null,
+                Command.PAYLOAD to payload,
                 Command.CREATED_BY to uid,
                 Command.CREATED_AT to FieldValue.serverTimestamp(),
             ),
