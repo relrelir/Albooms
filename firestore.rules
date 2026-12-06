@@ -1,11 +1,56 @@
 rules_version = '2';
 
-// Stage 2: nothing is readable or writable from the apps yet.
-// The real rules (family members, paired TVs) come in stage 5.
+// Stage 4: family members (members/{uid}) send photo records; a paired TV (tvs/{its uid}) reads them.
+// Members, TVs and family/config are written only by the admin, from outside the apps
+// (scripts/firestore-admin.mjs) until the pairing and family screens exist (stages 5 and 7).
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if false;
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMember() {
+      return signedIn() && exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+
+    // A TV signs in anonymously; it is paired once tvs/{its uid} exists.
+    function isTv() {
+      return signedIn() && exists(/databases/$(database)/documents/tvs/$(request.auth.uid));
+    }
+
+    // A photo record as the phone writes it after the upload to Drive.
+    function isSharedPhoto(data) {
+      return data.keys().hasOnly(['albumId', 'uploaderUid', 'takenAt', 'uploadedAt', 'updatedAt',
+                                  'width', 'height', 'hidden', 'source', 'sourceHash', 'thumb'])
+        && data.uploaderUid == request.auth.uid
+        && data.source == 'share'
+        && data.hidden == false
+        && data.updatedAt == request.time
+        && data.width is int && data.height is int
+        && data.sourceHash is string && data.sourceHash.size() <= 100
+        && data.thumb is bytes && data.thumb.size() <= 100 * 1024;
+    }
+
+    match /family/config {
+      allow read: if isMember() || isTv();
+    }
+
+    match /members/{uid} {
+      // Anyone signed in may check whether they are a member (the answer may be "no such document").
+      allow read: if signedIn() && (request.auth.uid == uid || isMember());
+    }
+
+    match /tvs/{tvId} {
+      allow read: if isMember() || (signedIn() && request.auth.uid == tvId);
+    }
+
+    match /photos/{photoId} {
+      allow read: if isMember() || isTv();
+      allow create: if isMember() && isSharedPhoto(request.resource.data);
+      // Sending again after a lost answer rewrites the same record.
+      allow update: if isMember() && resource.data.uploaderUid == request.auth.uid
+        && isSharedPhoto(request.resource.data);
     }
   }
 }

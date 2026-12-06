@@ -1,6 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">שלח לטלוויזיה</string>
-    <string name="stage_message">שלב %1$d: האפליקציה מותקנת ועובדת.\nבקרוב: שליחת תמונות לטלוויזיה.</string>
     <string name="version_label">גרסה %1$s</string>
+
+    <!-- Main screen -->
+    <string name="home_not_signed_in">כדי לשלוח תמונות לטלוויזיה, מתחברים פעם אחת עם חשבון הגוגל.</string>
+    <string name="home_sign_in">התחברות עם גוגל</string>
+    <string name="home_signed_in_as">מחובר: %1$s</string>
+    <string name="home_signed_in">מחובר. אפשר לשלוח תמונות.</string>
+    <string name="home_signed_in_no_name">מחובר לגוגל ✓</string>
+    <string name="home_not_member">עדיין לא ברשימת המשפחה. בקשו מאבא להוסיף אתכם, ואז פתחו את האפליקציה שוב.</string>
+    <string name="home_sign_in_cancelled">ההתחברות בוטלה.</string>
+    <string name="home_sign_in_error">ההתחברות נכשלה: %1$d\n%2$s</string>
+    <string name="home_how_to_send">איך שולחים: בגלריה, בוואטסאפ או בגוגל תמונות בוחרים תמונה או כמה תמונות, לוחצים \"שיתוף\" ובוחרים \"שלח לטלוויזיה\".</string>
+    <string name="home_sending">שולח לטלוויזיה: %1$d מתוך %2$d</string>
+    <plurals name="home_waiting">
+        <item quantity="one">תמונה אחת ממתינה לשליחה (תישלח כשיהיה אינטרנט)</item>
+        <item quantity="other">%1$d תמונות ממתינות לשליחה (יישלחו כשיהיה אינטרנט)</item>
+    </plurals>
+    <plurals name="home_failed">
+        <item quantity="one">תמונה אחת לא נשלחה:</item>
+        <item quantity="other">%1$d תמונות לא נשלחו:</item>
+    </plurals>
+    <string name="home_retry">לנסות שוב</string>
+    <string name="home_recent">נשלחו לאחרונה</string>
+
+    <!-- Share screen -->
+    <string name="share_title">שליחה לטלוויזיה</string>
+    <plurals name="share_count">
+        <item quantity="one">תמונה אחת</item>
+        <item quantity="other">%1$d תמונות</item>
+    </plurals>
+    <string name="share_send">שלח</string>
+    <string name="share_cancel">ביטול</string>
+    <string name="share_close">סגור</string>
+    <string name="share_try_again">לנסות שוב</string>
+    <string name="share_preparing">מכין %1$d מתוך %2$d…</string>
+    <plurals name="share_done_added">
+        <item quantity="one">התמונה בדרך לטלוויזיה.</item>
+        <item quantity="other">%1$d תמונות בדרך לטלוויזיה.</item>
+    </plurals>
+    <plurals name="share_done_duplicates">
+        <item quantity="one">תמונה אחת כבר נשלחה בעבר, ולא תישלח שוב.</item>
+        <item quantity="other">%1$d תמונות כבר נשלחו בעבר, ולא יישלחו שוב.</item>
+    </plurals>
+    <string name="share_done_failed">לא הצלחתי לקרוא: %1$s</string>
+    <string name="share_sign_in_needed">כדי לשלוח צריך להתחבר עם גוגל ולאשר.</string>
+    <string name="share_no_network">אין אינטרנט כרגע. נסו שוב כשיהיה חיבור.</string>
+    <string name="share_not_member">עדיין לא ברשימת המשפחה, ולכן אי אפשר לשלוח. בקשו מאבא להוסיף אתכם.</string>
+    <string name="share_google_error">שגיאה מגוגל: %1$d\n%2$s</string>
+
+    <!-- Notifications -->
+    <string name="notify_channel">שליחת תמונות</string>
+    <string name="notify_sending_title">שולח תמונות לטלוויזיה</string>
+    <string name="notify_sending_text">%1$d מתוך %2$d</string>
+    <plurals name="notify_sent">
+        <item quantity="one">התמונה נשלחה לטלוויזיה.</item>
+        <item quantity="other">%1$d תמונות נשלחו לטלוויזיה.</item>
+    </plurals>
+    <string name="notify_sent_some_failed">נשלחו %1$d תמונות. %2$d לא נשלחו. פתחו את האפליקציה לפרטים.</string>
+    <string name="notify_sign_in">צריך להתחבר שוב כדי לשלוח את התמונות. פתחו את האפליקציה.</string>
+    <string name="notify_no_folder">אין הרשאה לתיקייה המשפחתית בדרייב. בקשו מאבא לשתף אותה איתכם.</string>
+    <string name="upload_not_member">לא ברשימת המשפחה</string>
+    <string name="upload_record_refused">הרשומה נדחתה: %1$s</string>
 </resources>

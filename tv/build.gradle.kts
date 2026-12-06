@@ -3,6 +3,8 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    // Reads google-services.json (Firebase settings, not in git) from this folder.
+    alias(libs.plugins.google.services)
 }
 
 // Machine-specific settings that stay out of git (local.properties).
@@ -19,8 +21,8 @@ android {
         applicationId = "com.familytv.tv"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
 
         // The shared Drive folder the TV shows: drive.folderId in local.properties.
         buildConfigField(
@@ -82,6 +84,11 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.lifecycle.runtime.compose)
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.coroutines.play.services)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

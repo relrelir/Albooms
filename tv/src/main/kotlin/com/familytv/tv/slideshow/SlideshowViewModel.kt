@@ -61,12 +61,14 @@ data class SlideshowState(
 /**
  * Runs the slideshow: keeps the playlist in step with Drive, loads each photo at screen size
  * (from the cache when possible), and moves on every [FamilyTv.DEFAULT_INTERVAL_SEC] seconds.
+ * A photo sent from a phone (heard through Firestore) is shown at once.
  * All playlist changes happen on the main thread.
  */
 class SlideshowViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as TvApp
     private val imageLoader = SingletonImageLoader.get(application)
     private val store = PhotoStore(application)
+    private val feed = PhotoFeed(application)
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
 
     private val _state = MutableStateFlow(SlideshowState())
@@ -121,7 +123,35 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
                     delay(FamilyTv.DRIVE_SYNC_INTERVAL_MIN * 60_000L)
                 }
             }
+            viewModelScope.launch { feed.run(::onNewPhotos) }
         }
+    }
+
+    /**
+     * A phone sent photos: read the folder now and show the newest of them at once.
+     * Drive may list a new file a moment after the record arrives, so this tries a few times.
+     */
+    private fun onNewPhotos(ids: List<String>) {
+        viewModelScope.launch {
+            repeat(NEW_PHOTO_TRIES) { attempt ->
+                if (attempt > 0) delay(NEW_PHOTO_RETRY_MILLIS)
+                sync(force = true)
+                val newest = ids.lastOrNull { id -> playlist.any { it.id == id } }
+                if (newest != null) {
+                    showNow(newest)
+                    return@launch
+                }
+            }
+            Log.w(TAG, "New photos $ids are not in the Drive folder")
+        }
+    }
+
+    /** Jumps to [photoId], unless paused: then it simply comes next. */
+    private fun showNow(photoId: String) {
+        val index = playlist.indexOfFirst { it.id == photoId }
+        if (index < 0 || _state.value.paused) return
+        Log.i(TAG, "New photo from a phone: showing it now")
+        startPlayer(index, direction = 1)
     }
 
     /** Remote: next photo. */
@@ -149,10 +179,10 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private suspend fun sync() {
+    private suspend fun sync(force: Boolean = false) {
         // Startup and "network is back" often fire together; one successful sync covers them all.
         val sinceLastSync = SystemClock.elapsedRealtime() - lastSyncOkAt
-        if (lastSyncOkAt != 0L && lastError == null && sinceLastSync < MIN_SYNC_GAP_MILLIS) return
+        if (!force && lastSyncOkAt != 0L && lastError == null && sinceLastSync < MIN_SYNC_GAP_MILLIS) return
 
         val result = withContext(Dispatchers.IO) {
             runCatching { app.drive.listPhotos(BuildConfig.DRIVE_FOLDER_ID) }
@@ -299,5 +329,7 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
         const val TAG = "FamilyTv"
         const val RETRY_MILLIS = 30_000L
         const val MIN_SYNC_GAP_MILLIS = 30_000L
+        const val NEW_PHOTO_TRIES = 4
+        const val NEW_PHOTO_RETRY_MILLIS = 3_000L
     }
 }

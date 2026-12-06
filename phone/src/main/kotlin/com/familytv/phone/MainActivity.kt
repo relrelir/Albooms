@@ -1,36 +1,48 @@
 package com.familytv.phone
 
-import android.os.Build
 import android.os.Bundle
+import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ColorScheme
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.familytv.shared.FamilyTv
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.familytv.phone.home.HomeState
+import com.familytv.phone.home.HomeViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,45 +60,124 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun PhoneTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val colors: ColorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-    MaterialTheme(colorScheme = colors, content = content)
-}
+private fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
 
-@Composable
-private fun HomeScreen() {
+    val signIn = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        viewModel.onSignInResult(it.resultCode, it.data)
+    }
+    LaunchedEffect(state.signInScreen) {
+        val screen = state.signInScreen ?: return@LaunchedEffect
+        viewModel.onSignInScreenOpened()
+        signIn.launch(IntentSenderRequest.Builder(screen).build())
+    }
+    LifecycleResumeEffect(Unit) {
+        viewModel.onResume()
+        onPauseOrDispose { }
+    }
+
     Scaffold { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                text = stringResource(R.string.stage_message, FamilyTv.BUILD_STAGE),
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-            )
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+
+            val activity = LocalActivity.current
+            AccountCard(state, onSignIn = { activity?.let(viewModel::signIn) })
+            if (state.signedIn && !state.notMember) {
+                Text(
+                    stringResource(R.string.home_how_to_send),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            QueueCard(state, onRetry = viewModel::retryFailed)
+
+            state.message?.let {
+                SelectionContainer {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                }
+            }
+
             Spacer(Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.version_label, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun AccountCard(state: HomeState, onSignIn: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.signedIn) {
+                val account = state.accountName
+                Text(
+                    if (account != null) stringResource(R.string.home_signed_in_as, account)
+                    else stringResource(R.string.home_signed_in_no_name),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (state.notMember) {
+                    Text(
+                        stringResource(R.string.home_not_member),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+            } else {
+                Text(stringResource(R.string.home_not_signed_in), style = MaterialTheme.typography.bodyLarge)
+                Button(onClick = onSignIn, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.home_sign_in))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueCard(state: HomeState, onRetry: () -> Unit) {
+    if (state.waiting == 0 && state.failed.isEmpty() && state.recent.isEmpty()) return
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            state.progress?.let { (done, total) ->
+                Text(stringResource(R.string.home_sending, done + 1, total), style = MaterialTheme.typography.bodyLarge)
+                LinearProgressIndicator(progress = { done.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+            }
+            if (state.progress == null && state.waiting > 0) {
+                Text(
+                    pluralStringResource(R.plurals.home_waiting, state.waiting, state.waiting),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+            if (state.failed.isNotEmpty()) {
+                Text(
+                    pluralStringResource(R.plurals.home_failed, state.failed.size, state.failed.size),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                state.failed.forEach {
+                    Text("${it.displayName}: ${it.error}", style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedButton(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.home_retry))
+                }
+            }
+            if (state.recent.isNotEmpty()) {
+                Text(stringResource(R.string.home_recent), style = MaterialTheme.typography.titleSmall)
+                state.recent.take(5).forEach {
+                    val ago = DateUtils.getRelativeTimeSpanString(it.sentAt).toString()
+                    Text("${it.name} · $ago", style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }

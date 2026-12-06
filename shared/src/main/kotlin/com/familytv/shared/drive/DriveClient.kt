@@ -2,8 +2,11 @@ package com.familytv.shared.drive
 
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -15,7 +18,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Reads the family folder through the Drive REST API (v3).
+ * Reads and writes the family folder through the Drive REST API (v3).
  *
  * [http] must add the access token to requests (the TV uses a service account,
  * the phone the signed-in user). Calls block, so run them on a background thread.
@@ -66,8 +69,60 @@ class DriveClient(private val http: OkHttpClient) {
     /** Download link for the original file. Needs the access token. */
     fun mediaUrl(fileId: String): String = "$API/files/$fileId?alt=media"
 
-    private fun getJson(url: HttpUrl): JSONObject {
-        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+    /** Name and type of one file or folder, and whether we may add files to it. */
+    fun fileInfo(fileId: String): DriveFile {
+        val url = "$API/files/$fileId".toHttpUrl().newBuilder()
+            .addQueryParameter("fields", FILE_FIELDS)
+            .build()
+        return parseFile(getJson(url))
+    }
+
+    /**
+     * Creates a file in [parentId] in one request (multipart upload).
+     * [appProperties] are private to this app; [findByAppProperty] searches them.
+     */
+    fun upload(
+        parentId: String,
+        name: String,
+        mimeType: String,
+        content: ByteArray,
+        appProperties: Map<String, String> = emptyMap(),
+    ): DriveFile {
+        val metadata = JSONObject()
+            .put("name", name)
+            .put("mimeType", mimeType)
+            .put("parents", JSONArray().put(parentId))
+        if (appProperties.isNotEmpty()) metadata.put("appProperties", JSONObject(appProperties))
+        val body = MultipartBody.Builder()
+            .setType("multipart/related".toMediaType())
+            .addPart(metadata.toString().toRequestBody("application/json; charset=UTF-8".toMediaType()))
+            .addPart(content.toRequestBody(mimeType.toMediaType()))
+            .build()
+        val url = "$UPLOAD_API/files".toHttpUrl().newBuilder()
+            .addQueryParameter("uploadType", "multipart")
+            .addQueryParameter("fields", FILE_FIELDS)
+            .build()
+        return parseFile(send(Request.Builder().url(url).post(body).build()))
+    }
+
+    /** A file this app created earlier with the given app property, or null. Skips trashed files. */
+    fun findByAppProperty(key: String, value: String): DriveFile? {
+        val url = "$API/files".toHttpUrl().newBuilder()
+            .addQueryParameter(
+                "q",
+                "appProperties has { key='${escape(key)}' and value='${escape(value)}' } and trashed = false",
+            )
+            .addQueryParameter("pageSize", "1")
+            .addQueryParameter("fields", "files($FILE_FIELDS)")
+            .build()
+        val files = getJson(url).optJSONArray("files") ?: return null
+        return if (files.length() == 0) null else parseFile(files.getJSONObject(0))
+    }
+
+    private fun getJson(url: HttpUrl): JSONObject = send(Request.Builder().url(url).build())
+
+    private fun send(request: Request): JSONObject {
+        http.newCall(request).execute().use { response ->
             val body = response.body.string()
             if (!response.isSuccessful) throw DriveException(response.code, errorMessage(body))
             return try {
@@ -93,8 +148,18 @@ class DriveClient(private val http: OkHttpClient) {
         )
     }
 
+    private fun parseFile(file: JSONObject) = DriveFile(
+        id = file.getString("id"),
+        name = file.getString("name"),
+        mimeType = file.getString("mimeType"),
+        canAddChildren = file.optJSONObject("capabilities")?.optBoolean("canAddChildren"),
+        parents = file.optJSONArray("parents")?.let { arr -> List(arr.length()) { arr.getString(it) } }.orEmpty(),
+    )
+
     companion object {
         private const val API = "https://www.googleapis.com/drive/v3"
+        private const val UPLOAD_API = "https://www.googleapis.com/upload/drive/v3"
+        private const val FILE_FIELDS = "id,name,mimeType,parents,capabilities(canAddChildren)"
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
         private const val LIST_FIELDS = "nextPageToken,files(id,name,mimeType,md5Checksum,createdTime," +
             "modifiedTime,thumbnailLink,imageMediaMetadata(time),owners(displayName))"
@@ -112,6 +177,9 @@ class DriveClient(private val http: OkHttpClient) {
             return link.replaceRange(match.range, "=s$maxSide")
         }
 
+        /** Quotes a value for a Drive search query. */
+        private fun escape(value: String) = value.replace("\\", "\\\\").replace("'", "\\'")
+
         /** EXIF times have no time zone; read them as the device's local time. */
         private fun parseExifTime(value: String?): Long? = value?.let {
             runCatching {
@@ -125,6 +193,18 @@ class DriveClient(private val http: OkHttpClient) {
             body.take(200)
         }
     }
+}
+
+/** A Drive file or folder. [canAddChildren] is null when Drive did not say. */
+data class DriveFile(
+    val id: String,
+    val name: String,
+    val mimeType: String,
+    val canAddChildren: Boolean?,
+    /** Folders that hold the file, when we may see them. */
+    val parents: List<String> = emptyList(),
+) {
+    val isFolder: Boolean get() = mimeType == DriveClient.FOLDER_MIME
 }
 
 /** Drive answered with an error status, for example 403 when the folder is not shared with us. */
