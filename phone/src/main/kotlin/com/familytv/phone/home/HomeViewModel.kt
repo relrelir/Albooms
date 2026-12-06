@@ -38,6 +38,8 @@ data class HomeState(
     val accountName: String? = null,
     /** Signed in, but not in the family list (members/) yet. */
     val notMember: Boolean = false,
+    /** Signed in and in the family list: may use the remote control. */
+    val isMember: Boolean = false,
     /** The family admin: may pair TVs. */
     val isAdmin: Boolean = false,
     /** A TV's QR was scanned: ask for its name, then pair it. */
@@ -100,6 +102,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                     signedIn = isSignedIn(),
                     accountName = settings.accountName,
                     notMember = isSignedIn() && settings.isMember == false,
+                    isMember = isSignedIn() && settings.isMember == true,
                     isAdmin = isSignedIn() && settings.isMember == true && settings.isAdmin,
                     waiting = waiting,
                     failed = failed,
@@ -236,7 +239,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             Log.w(TAG, "Could not check membership", e)
             return null
         }
-        _state.update { it.copy(notMember = !member, isAdmin = member && settings.isAdmin) }
+        _state.update { it.copy(notMember = !member, isMember = member, isAdmin = member && settings.isAdmin) }
         if (member && withContext(Dispatchers.IO) { queue.pending().isNotEmpty() }) UploadWorker.start(getApplication())
         return member
     }

@@ -163,8 +163,10 @@ service cloud.firestore {
       allow create: if (isMember() && isSharedPhoto(request.resource.data))
         || (isTv() && isDrivePhoto(request.resource.data) && request.resource.data.hidden == false);
       allow update: if
-        // Sending again after a lost answer rewrites the same record.
-        (isMember() && resource.data.uploaderUid == request.auth.uid
+        // Sending again after a lost answer rewrites the same record. A record the TV made for
+        // the file meanwhile (it found it in Drive first) is replaced by the sender's.
+        (isMember()
+          && (resource.data.get('uploaderUid', null) == request.auth.uid || resource.data.source == 'drive')
           && isSharedPhoto(request.resource.data))
         // Hide or restore a photo, or move it to another album.
         || (isMember() && onlyChanges(['hidden', 'albumId', 'updatedAt'])

@@ -9,19 +9,32 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +51,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -47,8 +62,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.familytv.phone.home.HiddenPhoto
 import com.familytv.phone.home.HomeState
 import com.familytv.phone.home.HomeViewModel
+import com.familytv.phone.home.RemoteState
+import com.familytv.phone.home.RemoteViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -96,6 +114,7 @@ private fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
 
             val activity = LocalActivity.current
             AccountCard(state, onSignIn = { activity?.let(viewModel::signIn) })
+            if (state.isMember) RemoteCard()
             if (state.signedIn && !state.notMember) {
                 Text(
                     stringResource(R.string.home_how_to_send),
@@ -193,6 +212,164 @@ private fun QueueCard(state: HomeState, onRetry: () -> Unit) {
             }
         }
     }
+}
+
+/** "עכשיו בטלוויזיה": what the TV shows, its buttons, and hiding photos from it. Family members only. */
+@Composable
+private fun RemoteCard(remote: RemoteViewModel = viewModel()) {
+    val state by remote.state.collectAsStateWithLifecycle()
+    // Only while the screen is open does the TV report every photo it shows.
+    LifecycleResumeEffect(Unit) {
+        remote.start()
+        onPauseOrDispose { remote.stop() }
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                stringResource(R.string.remote_title),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (state.tvs.size > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                ) {
+                    state.tvs.forEach { tv ->
+                        FilterChip(
+                            selected = tv.id == state.tvId,
+                            onClick = { remote.selectTv(tv.id) },
+                            label = { Text(tv.name) },
+                        )
+                    }
+                }
+            }
+            when {
+                state.loading -> Text(stringResource(R.string.remote_waiting), style = MaterialTheme.typography.bodyMedium)
+                state.tvId == null -> Text(stringResource(R.string.remote_no_tv), style = MaterialTheme.typography.bodyMedium)
+                else -> NowOnTv(state, remote)
+            }
+            TextButton(onClick = remote::openHidden) { Text(stringResource(R.string.remote_hidden_list)) }
+            state.message?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            }
+        }
+    }
+    state.hiddenList?.let { HiddenDialog(it, onRestore = remote::restore, onDismiss = remote::closeHidden) }
+}
+
+@Composable
+private fun NowOnTv(state: RemoteState, remote: RemoteViewModel) {
+    val now = state.now
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(200.dp)
+            .background(Color.Black, RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            now?.thumb != null -> Image(
+                now.thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize(),
+            )
+            now != null -> Text(
+                stringResource(R.string.remote_no_preview),
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(16.dp),
+            )
+        }
+    }
+    val caption = listOfNotNull(
+        when {
+            now?.from != null -> stringResource(R.string.remote_from, now.from)
+            now?.fromDrive == true -> stringResource(R.string.remote_from_drive)
+            else -> null
+        },
+        if (!state.playing) stringResource(R.string.remote_paused) else null,
+    ).joinToString(" · ")
+    if (caption.isNotEmpty()) Text(caption, style = MaterialTheme.typography.bodyMedium)
+    when (state.answering) {
+        null -> Text(
+            stringResource(R.string.remote_waiting),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        false -> Text(
+            stringResource(R.string.remote_not_answering),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+        )
+        true -> Unit
+    }
+    // Right to left: "הקודמת" on the right, "הבאה" on the left, as the photos move.
+    val buttonPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = remote::previous, contentPadding = buttonPadding, modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.remote_prev))
+        }
+        Button(onClick = remote::togglePlay, contentPadding = buttonPadding, modifier = Modifier.weight(1f)) {
+            Text(stringResource(if (state.playing) R.string.remote_pause else R.string.remote_play))
+        }
+        OutlinedButton(onClick = remote::next, contentPadding = buttonPadding, modifier = Modifier.weight(1f)) {
+            Text(stringResource(R.string.remote_next))
+        }
+    }
+    OutlinedButton(
+        onClick = remote::hideCurrent,
+        enabled = now?.hasRecord == true,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.remote_hide))
+    }
+}
+
+@Composable
+private fun HiddenDialog(photos: List<HiddenPhoto>, onRestore: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.remote_hidden_list)) },
+        text = {
+            if (photos.isEmpty()) {
+                Text(stringResource(R.string.remote_hidden_empty))
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.heightIn(max = 420.dp),
+                ) {
+                    items(photos, key = { it.id }) { photo ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .background(Color.Black, RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                photo.thumb?.let {
+                                    Image(it, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                                }
+                            }
+                            TextButton(onClick = { onRestore(photo.id) }) { Text(stringResource(R.string.remote_restore)) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.remote_close)) }
+        },
+    )
 }
 
 /** Admin only: pair a new TV by scanning the QR it shows. */

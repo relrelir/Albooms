@@ -8,6 +8,11 @@ object FirestoreNames {
     const val PHOTOS = "photos"
     /** pairing/{tvId}: the one-time code an unpaired TV shows as a QR. */
     const val PAIRING = "pairing"
+    /** tvs/{tvId}/state/current: what the TV shows now. */
+    const val STATE = "state"
+    const val STATE_CURRENT = "current"
+    /** tvs/{tvId}/commands/{id}: remote-control commands from the phones; the TV deletes each one. */
+    const val COMMANDS = "commands"
 
     /** family/config */
     const val CONFIG_DRIVE_FOLDER_ID = "driveFolderId"
@@ -26,6 +31,31 @@ object FirestoreNames {
         const val PAIRED_AT = "pairedAt"
         /** The code from the QR the admin scanned; the rules check it against pairing/{tvId}. */
         const val PAIRING_CODE = "pairingCode"
+        /** A phone shows "עכשיו בטלוויזיה" until then, so the TV reports every photo it shows. */
+        const val VIEWER_UNTIL = "viewerUntil"
+    }
+
+    /** tvs/{tvId}/state/current */
+    object State {
+        const val CURRENT_PHOTO_ID = "currentPhotoId"
+        const val ALBUM_ID = "albumId"
+        const val PLAYING = "playing"
+        const val INTERVAL_SEC = "intervalSec"
+        const val ORDER = "order"
+        const val UPDATED_AT = "updatedAt"
+        const val ORDER_RANDOM = "random"
+    }
+
+    /** tvs/{tvId}/commands/{id} */
+    object Command {
+        const val TYPE = "type"
+        const val PAYLOAD = "payload"
+        const val CREATED_BY = "createdBy"
+        const val CREATED_AT = "createdAt"
+        const val NEXT = "next"
+        const val PREV = "prev"
+        const val PAUSE = "pause"
+        const val PLAY = "play"
     }
 
     /** pairing/{tvId} */
@@ -51,5 +81,7 @@ object FirestoreNames {
         const val THUMB = "thumb"
 
         const val SOURCE_SHARE = "share"
+        /** A file added to Drive without the app; the TV makes its record. */
+        const val SOURCE_DRIVE = "drive"
     }
 }

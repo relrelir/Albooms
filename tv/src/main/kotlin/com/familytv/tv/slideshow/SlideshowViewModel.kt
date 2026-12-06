@@ -17,6 +17,7 @@ import coil3.request.SuccessResult
 import coil3.size.Scale
 import coil3.toBitmap
 import com.familytv.shared.FamilyTv
+import com.familytv.shared.FirestoreNames.Command
 import com.familytv.shared.PairingLink
 import com.familytv.shared.drive.DriveClient
 import com.familytv.shared.drive.DrivePhoto
@@ -66,23 +67,33 @@ data class SlideshowState(
 /**
  * Runs the slideshow: keeps the playlist in step with Drive, loads each photo at screen size
  * (from the cache when possible), and moves on every [FamilyTv.DEFAULT_INTERVAL_SEC] seconds.
- * A photo sent from a phone (heard through Firestore) is shown at once.
+ * Through Firestore ([FamilyLink]): a photo sent from a phone is shown at once, hidden photos
+ * are skipped, and the phones' remote-control commands are carried out.
  * All playlist changes happen on the main thread.
  */
-class SlideshowViewModel(application: Application) : AndroidViewModel(application) {
+class SlideshowViewModel(application: Application) : AndroidViewModel(application), FamilyLink.Events {
     private val app = application as TvApp
     private val imageLoader = SingletonImageLoader.get(application)
     private val store = PhotoStore(application)
-    private val feed = PhotoFeed(application)
+    private val link = FamilyLink(application)
     private val connectivity = application.getSystemService(ConnectivityManager::class.java)
 
     private val _state = MutableStateFlow(SlideshowState())
     val state: StateFlow<SlideshowState> = _state.asStateFlow()
 
-    /** Play order. Shuffled once; photos new from Drive go right after the current one. */
+    /** Every photo in the Drive folder, as last read. */
+    private var drivePhotos: List<DrivePhoto> = emptyList()
+    /** [drivePhotos] came from Drive in this run, not from the list saved by an older version. */
+    private var driveListFresh = false
+    /** Hidden from the TV (Drive file IDs). */
+    private var hidden: Set<String> = link.hidden.value
+    /** Play order: [drivePhotos] without [hidden]. Shuffled once; new photos go right after the current one. */
     private val playlist = mutableListOf<DrivePhoto>()
     private var currentId: String? = null
     private var playJob: Job? = null
+    /** Firestore: new photos, hidden photos, commands. Runs only while the slideshow is on screen. */
+    private var linkJob: Job? = null
+    private var visible = false
     private var lastError: String? = null
     private var lastSyncOkAt = 0L
     private val syncRequests = Channel<Unit>(Channel.CONFLATED)
@@ -119,7 +130,10 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
 
             viewModelScope.launch {
                 val saved = withContext(Dispatchers.IO) { store.load() }
-                if (saved.isNotEmpty()) mergePlaylist(saved)
+                if (saved.isNotEmpty()) {
+                    drivePhotos = saved
+                    mergePlaylist()
+                }
                 for (request in syncRequests) sync()
             }
             viewModelScope.launch {
@@ -128,11 +142,39 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
                     delay(FamilyTv.DRIVE_SYNC_INTERVAL_MIN * 60_000L)
                 }
             }
-            viewModelScope.launch { feed.run(::onNewPhotos) }
             viewModelScope.launch {
-                feed.pairing.collect { link -> _state.update { it.copy(pairing = link) } }
+                link.pairing.collect { pairing -> _state.update { it.copy(pairing = pairing) } }
+            }
+            viewModelScope.launch {
+                link.hidden.collect { ids ->
+                    if (ids == hidden) return@collect
+                    Log.i(TAG, "Hidden photos: ${ids.size}")
+                    hidden = ids
+                    if (drivePhotos.isNotEmpty()) mergePlaylist()
+                }
             }
         }
+    }
+
+    /**
+     * The slideshow is on screen: play, and listen to the phones. Off screen (Home, another app)
+     * neither, so the phones do not control or see a slideshow nobody sees.
+     */
+    fun onScreenStarted() {
+        visible = true
+        if (!app.isConfigured) return
+        if (linkJob?.isActive != true) linkJob = viewModelScope.launch { link.run(this@SlideshowViewModel) }
+        if (playJob?.isActive != true && !_state.value.paused && playlist.isNotEmpty()) {
+            val shown = currentIndex()
+            if (shown >= 0) startPlayer(shown, direction = 1, waitFirst = true) else startPlayer(0, direction = 1)
+        }
+    }
+
+    fun onScreenStopped() {
+        visible = false
+        linkJob?.cancel()
+        linkJob = null
+        playJob?.cancel()
     }
 
     /** Remote OK on the pairing screen: watch the slideshow meanwhile. */
@@ -145,7 +187,7 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
      * A phone sent photos: read the folder now and show the newest of them at once.
      * Drive may list a new file a moment after the record arrives, so this tries a few times.
      */
-    private fun onNewPhotos(ids: List<String>) {
+    override fun onNewPhotos(ids: List<String>) {
         viewModelScope.launch {
             repeat(NEW_PHOTO_TRIES) { attempt ->
                 if (attempt > 0) delay(NEW_PHOTO_RETRY_MILLIS)
@@ -157,6 +199,22 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             }
             Log.w(TAG, "New photos $ids are not in the Drive folder")
+        }
+    }
+
+    /** Adds records for photos put in Drive without the app, now that the TV knows which have one. */
+    override fun onRecordsReady() {
+        if (driveListFresh) viewModelScope.launch { link.addDriveRecords(drivePhotos, app.drive) }
+    }
+
+    /** A phone pressed a remote-control button. */
+    override fun onCommand(type: String) {
+        when (type) {
+            Command.NEXT -> next()
+            Command.PREV -> previous()
+            Command.PAUSE -> if (!_state.value.paused) togglePause()
+            Command.PLAY -> if (_state.value.paused) togglePause()
+            else -> Log.i(TAG, "Command $type is not supported yet")
         }
     }
 
@@ -191,6 +249,7 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
             playJob?.cancel()
             _state.update { it.copy(paused = true) }
         }
+        currentId?.let { link.reportShown(it, playing = !_state.value.paused) }
     }
 
     private suspend fun sync(force: Boolean = false) {
@@ -206,7 +265,10 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
             lastError = null
             lastSyncOkAt = SystemClock.elapsedRealtime()
             withContext(Dispatchers.IO) { store.save(photos) }
-            mergePlaylist(photos)
+            drivePhotos = photos
+            driveListFresh = true
+            mergePlaylist()
+            viewModelScope.launch { link.addDriveRecords(photos, app.drive) }
         }.onFailure { e ->
             if (e is CancellationException) throw e
             Log.w(TAG, "Drive sync failed", e)
@@ -215,13 +277,22 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun mergePlaylist(photos: List<DrivePhoto>) {
-        val fresh = photos.associateBy { it.id }
-        // Keep the current order, with fresh details (new resized-copy links); drop deleted photos.
+    /** Rebuilds [playlist] from [drivePhotos] without the [hidden] ones. */
+    private fun mergePlaylist() {
+        val fresh = drivePhotos.filter { it.id !in hidden }.associateBy { it.id }
+        val oldIndex = currentIndex()
+        // The photo on screen was hidden or deleted: it leaves the screen at once.
+        val currentGone = currentId != null && currentId !in fresh
+        // Keep the current order, with fresh details (new resized-copy links); drop the rest.
         val kept = playlist.mapNotNull { fresh[it.id] }
         val keptIds = kept.mapTo(HashSet()) { it.id }
-        val added = photos.filter { it.id !in keptIds }.shuffled()
-        val insertAt = kept.indexOfFirst { it.id == currentId } + 1
+        val added = fresh.values.filter { it.id !in keptIds }.shuffled()
+        // Right after the current photo, or where it was.
+        val insertAt = when {
+            oldIndex < 0 -> 0
+            currentGone -> playlist.subList(0, oldIndex).count { it.id in fresh }
+            else -> kept.indexOfFirst { it.id == currentId } + 1
+        }
 
         playlist.clear()
         playlist.addAll(kept)
@@ -234,7 +305,8 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         _state.update { it.copy(position = currentIndex() + 1, total = playlist.size) }
-        if (playJob?.isActive != true && !_state.value.paused) {
+        if (visible && (currentGone || (playJob?.isActive != true && !_state.value.paused))) {
+            if (currentGone) Log.i(TAG, "The photo on screen was hidden or deleted: moving on")
             startPlayer(insertAt.coerceAtMost(playlist.lastIndex), direction = 1)
         }
     }
@@ -285,6 +357,7 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
             if (index >= 0) prefetch(playlist[(index + 1) % playlist.size])
+            link.reportShown(photo.id, playing = !_state.value.paused)
             return index
         }
         return null

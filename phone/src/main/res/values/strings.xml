@@ -40,6 +40,29 @@
     <string name="pair_failed">החיבור נכשל: %1$s</string>
     <string name="home_recent">נשלחו לאחרונה</string>
 
+    <!-- Remote control -->
+    <string name="remote_title">עכשיו בטלוויזיה</string>
+    <string name="remote_no_tv">עוד לא חוברה טלוויזיה.</string>
+    <string name="remote_waiting">מחכה לטלוויזיה…</string>
+    <string name="remote_not_answering">הטלוויזיה לא עונה. אולי היא כבויה, או ש"אלבום משפחתי" סגור בה.</string>
+    <string name="remote_from">נשלחה על ידי %1$s</string>
+    <string name="remote_from_drive">נוספה ישירות לדרייב</string>
+    <string name="remote_no_preview">עוד אין תצוגה מקדימה לתמונה הזאת</string>
+    <string name="remote_paused">מושהה</string>
+    <string name="remote_prev">הקודמת</string>
+    <string name="remote_pause">השהיה</string>
+    <string name="remote_play">המשך</string>
+    <string name="remote_next">הבאה</string>
+    <string name="remote_hide">הסתר מהטלוויזיה</string>
+    <string name="remote_hidden_done">התמונה הוסתרה. אפשר להחזיר אותה מ"תמונות מוסתרות".</string>
+    <string name="remote_hidden_list">תמונות מוסתרות</string>
+    <string name="remote_hidden_empty">אין תמונות מוסתרות.</string>
+    <string name="remote_restore">להחזיר</string>
+    <string name="remote_restored">התמונה תחזור להופיע בטלוויזיה.</string>
+    <string name="remote_close">סגירה</string>
+    <string name="remote_offline">אין חיבור לאינטרנט כרגע. זה יתבצע כשהחיבור יחזור.</string>
+    <string name="remote_failed">לא הצליח: %1$s</string>
+
     <!-- Share screen -->
     <string name="share_title">שליחה לטלוויזיה</string>
     <plurals name="share_count">

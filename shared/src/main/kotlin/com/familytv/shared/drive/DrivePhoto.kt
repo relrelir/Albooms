@@ -20,6 +20,9 @@ data class DrivePhoto(
     val ownerName: String?,
     /** Short-lived link to a copy resized by Drive. It expires after a few hours. */
     val thumbnailLink: String?,
+    /** Size as shown (already turned upright), from Drive's image metadata, if known. */
+    val width: Int? = null,
+    val height: Int? = null,
 ) {
     /** The same file with the same content always gets the same key, so cached copies survive new links. */
     val cacheKey: String get() = "drive:$id:$version"
@@ -37,6 +40,8 @@ data class DrivePhoto(
         .put("createdAt", createdAtMillis)
         .putOpt("ownerName", ownerName)
         .putOpt("thumbnailLink", thumbnailLink)
+        .putOpt("width", width)
+        .putOpt("height", height)
 
     companion object {
         fun fromJson(o: JSONObject) = DrivePhoto(
@@ -49,6 +54,8 @@ data class DrivePhoto(
             createdAtMillis = o.getLong("createdAt"),
             ownerName = o.stringOrNull("ownerName"),
             thumbnailLink = o.stringOrNull("thumbnailLink"),
+            width = if (o.isNull("width")) null else o.getInt("width"),
+            height = if (o.isNull("height")) null else o.getInt("height"),
         )
 
         fun listToJson(photos: List<DrivePhoto>): String =

@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.LocalContentColor
@@ -62,6 +63,11 @@ fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
 
     // While paused, Back resumes the slideshow instead of leaving the app.
     BackHandler(enabled = state.paused) { viewModel.togglePause() }
+
+    LifecycleStartEffect(viewModel) {
+        viewModel.onScreenStarted()
+        onStopOrDispose { viewModel.onScreenStopped() }
+    }
 
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Box(

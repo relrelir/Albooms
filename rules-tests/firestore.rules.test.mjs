@@ -153,6 +153,11 @@ describe('family members', () => {
     await assertFails(setDoc(doc(admin, 'photos/kid-photo'), sharedPhoto(ADMIN)));
   });
 
+  test('replace a record the TV made, when they sent that file', async () => {
+    await assertSucceeds(setDoc(doc(as(KID), 'photos/drive-photo'), sharedPhoto(KID)));
+    await assertFails(setDoc(doc(as(ADMIN), 'photos/drive-photo'), drivePhoto()));
+  });
+
   test('send commands to a paired TV only, and not read them', async () => {
     const db = as(KID);
     await assertSucceeds(setDoc(doc(db, `tvs/${PAIRED_TV}/commands/c2`), command(KID)));
@@ -167,6 +172,8 @@ describe('family members', () => {
     const soon = Timestamp.fromMillis(Date.now() + 10 * 60_000);
     const late = Timestamp.fromMillis(Date.now() + 3 * 3600_000);
     await assertSucceeds(updateDoc(doc(db, `tvs/${PAIRED_TV}`), { viewerUntil: soon }));
+    await assertSucceeds(updateDoc(doc(db, `tvs/${PAIRED_TV}`), { viewerUntil: Timestamp.now() }));
+    await assertSucceeds(getDoc(doc(db, `tvs/${PAIRED_TV}/state/current`)));
     await assertFails(updateDoc(doc(db, `tvs/${PAIRED_TV}`), { viewerUntil: late }));
     await assertFails(updateDoc(doc(db, `tvs/${PAIRED_TV}`), { name: 'שלי' }));
   });
@@ -241,6 +248,11 @@ describe('a paired TV', () => {
   test('adds records for Drive files only, and never un-hides one', async () => {
     const tv = as(PAIRED_TV);
     await assertSucceeds(setDoc(doc(tv, 'photos/from-computer'), drivePhoto()));
+    // As the TV app writes it: no sender, the dates from Drive.
+    await assertSucceeds(setDoc(doc(tv, 'photos/from-computer-2'), {
+      ...drivePhoto(), uploaderUid: null, takenAt: Timestamp.now(), uploadedAt: Timestamp.now(), width: 0, height: 0,
+    }));
+    await assertFails(setDoc(doc(tv, 'photos/hidden-at-once'), { ...drivePhoto(), hidden: true }));
     await assertFails(setDoc(doc(tv, 'photos/as-share'), sharedPhoto(PAIRED_TV)));
     await assertFails(setDoc(doc(tv, 'photos/kid-photo'), drivePhoto()));
     await assertFails(setDoc(doc(tv, 'photos/drive-photo'), drivePhoto()));

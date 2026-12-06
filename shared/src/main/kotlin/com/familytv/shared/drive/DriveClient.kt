@@ -69,6 +69,13 @@ class DriveClient(private val http: OkHttpClient) {
     /** Download link for the original file. Needs the access token. */
     fun mediaUrl(fileId: String): String = "$API/files/$fileId?alt=media"
 
+    /** Downloads [url], for example a small copy from [resizedUrl]. */
+    fun download(url: String): ByteArray =
+        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw DriveException(response.code, "download failed")
+            response.body.bytes()
+        }
+
     /** Name and type of one file or folder, and whether we may add files to it. */
     fun fileInfo(fileId: String): DriveFile {
         val url = "$API/files/$fileId".toHttpUrl().newBuilder()
@@ -135,16 +142,23 @@ class DriveClient(private val http: OkHttpClient) {
 
     private fun parsePhoto(file: JSONObject, album: String?): DrivePhoto {
         val modified = file.stringOrNull("modifiedTime")
+        val image = file.optJSONObject("imageMediaMetadata")
+        val sideways = image?.optInt("rotation", 0)?.let { it % 2 == 1 } ?: false
+        val width = image?.optInt("width", 0)?.takeIf { it > 0 }
+        val height = image?.optInt("height", 0)?.takeIf { it > 0 }
         return DrivePhoto(
             id = file.getString("id"),
             name = file.getString("name"),
             mimeType = file.getString("mimeType"),
             version = file.stringOrNull("md5Checksum") ?: modified ?: "0",
             albumName = album,
-            takenAtMillis = parseExifTime(file.optJSONObject("imageMediaMetadata")?.stringOrNull("time")),
+            takenAtMillis = parseExifTime(image?.stringOrNull("time")),
             createdAtMillis = file.stringOrNull("createdTime")?.let { Instant.parse(it).toEpochMilli() } ?: 0L,
             ownerName = file.optJSONArray("owners")?.optJSONObject(0)?.stringOrNull("displayName"),
             thumbnailLink = file.stringOrNull("thumbnailLink"),
+            // Drive's rotation counts quarter turns.
+            width = if (sideways) height else width,
+            height = if (sideways) width else height,
         )
     }
 
@@ -162,7 +176,7 @@ class DriveClient(private val http: OkHttpClient) {
         private const val FILE_FIELDS = "id,name,mimeType,parents,capabilities(canAddChildren)"
         const val FOLDER_MIME = "application/vnd.google-apps.folder"
         private const val LIST_FIELDS = "nextPageToken,files(id,name,mimeType,md5Checksum,createdTime," +
-            "modifiedTime,thumbnailLink,imageMediaMetadata(time),owners(displayName))"
+            "modifiedTime,thumbnailLink,imageMediaMetadata(time,width,height,rotation),owners(displayName))"
 
         private val SIZE_SUFFIX = Regex("=s\\d+$")
         private val EXIF_TIME = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss", Locale.US)

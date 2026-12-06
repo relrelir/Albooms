@@ -32,6 +32,11 @@ class PhoneSettings(context: Context) {
         get() = prefs.getString(KEY_CONFIG_FOLDER, null)
         set(value) = prefs.edit { putString(KEY_CONFIG_FOLDER, value) }
 
+    /** The TV the remote control works on, when the family has more than one. */
+    var tvId: String?
+        get() = prefs.getString(KEY_TV, null)
+        set(value) = prefs.edit { putString(KEY_TV, value) }
+
     /** The family folder in Drive: from Firestore, or the one built in from local.properties until then. */
     val driveFolderId: String? get() = configFolderId ?: BuildConfig.DRIVE_FOLDER_ID.ifEmpty { null }
 
@@ -41,5 +46,6 @@ class PhoneSettings(context: Context) {
         const val KEY_MEMBER = "member"
         const val KEY_ADMIN = "admin"
         const val KEY_CONFIG_FOLDER = "config_folder"
+        const val KEY_TV = "tv"
     }
 }

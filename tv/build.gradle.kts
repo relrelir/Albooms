@@ -21,8 +21,8 @@ android {
         applicationId = "com.familytv.tv"
         minSdk = 26
         targetSdk = 37
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
 
         // The shared Drive folder the TV shows: drive.folderId in local.properties.
         buildConfigField(
