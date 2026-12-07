@@ -23,6 +23,13 @@
     <string name="order_date_notice">לפי תאריך, מהישנה לחדשה</string>
     <string name="order_random_notice">בסדר אקראי</string>
 
+    <string name="on_this_day_one">%1$s היום</string>
+    <string name="on_this_day_many">היום, בשנים קודמות</string>
+    <string name="on_this_day_none">אין תמונות מהיום הזה בשנים קודמות</string>
+    <string name="years_ago_1">לפני שנה</string>
+    <string name="years_ago_2">לפני שנתיים</string>
+    <string name="years_ago_n">לפני %1$d שנים</string>
+
     <string name="pairing_title">חיבור הטלוויזיה למשפחה</string>
     <string name="pairing_steps">1. פותחים את \"שלח לטלוויזיה\" בטלפון של אבא\n2. לוחצים \"חיבור טלוויזיה\"\n3. סורקים את הקוד</string>
     <string name="pairing_why">אחרי החיבור תמונות שנשלחות מהטלפונים יופיעו כאן מיד.</string>

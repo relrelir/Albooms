@@ -70,6 +70,11 @@ object FirestoreNames {
         const val ORDER_RANDOM = "random"
         /** By the date the photo was taken (or added), oldest first. */
         const val ORDER_DATE = "date"
+        /**
+         * Not an album document: "לפני X שנים היום", photos taken on today's date in earlier years.
+         * Used as albumId in the state and in setAlbum. Firestore's own IDs never contain "~".
+         */
+        const val ALBUM_ON_THIS_DAY = "~onThisDay"
     }
 
     /** tvs/{tvId}/commands/{id} */

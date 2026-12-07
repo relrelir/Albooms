@@ -67,6 +67,7 @@
     <string name="remote_offline">אין חיבור לאינטרנט כרגע. זה יתבצע כשהחיבור יחזור.</string>
     <string name="remote_failed">לא הצליח: %1$s</string>
     <string name="remote_album">מה מוצג:</string>
+    <string name="remote_on_this_day">לפני X שנים היום</string>
     <string name="remote_settings">זמן וסדר הצגה</string>
     <string name="remote_settings_close">סגירת ההגדרות</string>
     <string name="remote_interval">כמה זמן כל תמונה:</string>
@@ -97,6 +98,26 @@
 
     <!-- Shared gallery -->
     <string name="home_gallery">הגלריה המשותפת</string>
+
+    <string name="auto_title">תיקייה אוטומטית</string>
+    <string name="auto_how">בוחרים אלבום אחד בגלריה של הטלפון (למשל אלבום בשם \"טלוויזיה\"), וכל תמונה חדשה שנכנסת אליו נשלחת לטלוויזיה לבד. תמונות שכבר נמצאות בו לא נשלחות.</string>
+    <string name="auto_choose">בחירת אלבום בגלריה</string>
+    <string name="auto_choose_title">איזה אלבום בגלריה?</string>
+    <string name="auto_bucket_count">%1$d תמונות</string>
+    <string name="auto_cancel">ביטול</string>
+    <string name="auto_confirm_title">לעקוב אחרי \"%1$s\"?</string>
+    <string name="auto_confirm_text">מעכשיו, כל תמונה חדשה שתיכנס לאלבום \"%1$s\" תישלח לטלוויזיה של המשפחה, בלי לשאול. התמונות שכבר בו לא יישלחו.</string>
+    <string name="auto_confirm_yes">להתחיל</string>
+    <string name="auto_on">תמונות חדשות באלבום \"%1$s\" נשלחות לבד.</string>
+    <string name="auto_change">החלפת אלבום</string>
+    <string name="auto_stop">הפסקה</string>
+    <string name="auto_started">מעכשיו, תמונות חדשות באלבום \"%1$s\" יישלחו לטלוויזיה.</string>
+    <string name="auto_stopped">התיקייה האוטומטית כבויה.</string>
+    <string name="auto_no_albums">לא נמצאו תמונות בגלריה.</string>
+    <string name="auto_no_permission">אין הרשאה לקרוא את התמונות, ולכן שום דבר לא נשלח.</string>
+    <string name="auto_allow">לאשר גישה לתמונות</string>
+    <string name="auto_permission_needed">צריך לאשר גישה לכל התמונות (לא רק לתמונות נבחרות), כדי לראות מה נכנס לאלבום.</string>
+    <string name="auto_open_settings">לפתוח את ההגדרות של האפליקציה</string>
     <string name="gallery_title">הגלריה המשותפת</string>
     <string name="gallery_back">חזרה</string>
     <plurals name="gallery_count">

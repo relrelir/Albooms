@@ -27,6 +27,7 @@ import com.familytv.shared.drive.DrivePhoto
 import com.familytv.tv.BuildConfig
 import com.familytv.tv.R
 import com.familytv.tv.TvApp
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -52,8 +53,17 @@ sealed interface Status {
     data object Ready : Status
 }
 
-/** A photo on screen, with what the details layer shows: its album and who sent it. */
-data class Slide(val photo: DrivePhoto, val image: ImageBitmap, val albumName: String?, val senderName: String?)
+/**
+ * A photo on screen, with what the details layer shows: its album and who sent it.
+ * [memory] ("לפני שנתיים") only while "לפני X שנים היום" plays.
+ */
+data class Slide(
+    val photo: DrivePhoto,
+    val image: ImageBitmap,
+    val albumName: String?,
+    val senderName: String?,
+    val memory: String? = null,
+)
 
 /** One line of the album menu: an album (or all photos, [albumId] null) and how many photos it shows. */
 data class MenuItem(val albumId: String?, val name: String?, val count: Int)
@@ -85,6 +95,8 @@ data class SlideshowState(
  * (from the cache when possible), and moves on every [FamilyTv.DEFAULT_INTERVAL_SEC] seconds.
  * Through Firestore ([FamilyLink]): a photo sent from a phone is shown at once, hidden photos
  * are skipped, and the phones' remote-control commands are carried out.
+ * One copy for the whole app ([TvApp.slideshow]): the app's screen and the screensaver show the
+ * same slideshow, and only one copy reads Drive and listens to Firestore.
  * All playlist changes happen on the main thread.
  */
 class SlideshowViewModel(application: Application) : AndroidViewModel(application), FamilyLink.Events {
@@ -117,7 +129,9 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
     private var playJob: Job? = null
     /** Firestore: new photos, hidden photos, commands. Runs only while the slideshow is on screen. */
     private var linkJob: Job? = null
-    private var visible = false
+    /** Screens showing the slideshow now: the app, the screensaver (in whatever order they start and stop). */
+    private var screens = 0
+    private val visible get() = screens > 0
     private var lastError: String? = null
     private var lastSyncOkAt = 0L
     private val syncRequests = Channel<Unit>(Channel.CONFLATED)
@@ -161,10 +175,11 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 for (request in syncRequests) sync()
             }
+            // Re-reads Drive while the slideshow is on screen; a screen that starts asks for a fresh read.
             viewModelScope.launch {
                 while (true) {
-                    syncRequests.trySend(Unit)
-                    delay(FamilyTv.DRIVE_SYNC_INTERVAL_MIN * 60_000L)
+                    delay(SYNC_INTERVAL_MILLIS)
+                    if (visible) syncRequests.trySend(Unit)
                 }
             }
             viewModelScope.launch {
@@ -189,11 +204,22 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
     /**
      * The slideshow is on screen: play, and listen to the phones. Off screen (Home, another app)
      * neither, so the phones do not control or see a slideshow nobody sees.
+     * The screensaver ([dream]) always plays: it closes the menu and resumes a paused slideshow.
      */
-    fun onScreenStarted() {
-        visible = true
+    fun onScreenStarted(dream: Boolean = false) {
+        screens++
         if (!app.isConfigured) return
+        if (dream) {
+            closeMenu()
+            if (_state.value.paused) {
+                Log.i(TAG, "Screensaver: resuming")
+                _state.update { it.copy(paused = false) }
+                report()
+            }
+        }
         if (linkJob?.isActive != true) linkJob = viewModelScope.launch { link.run(this@SlideshowViewModel) }
+        val sinceLastSync = SystemClock.elapsedRealtime() - lastSyncOkAt
+        if (lastSyncOkAt == 0L || sinceLastSync >= SYNC_INTERVAL_MILLIS) syncRequests.trySend(Unit)
         if (playJob?.isActive != true && !_state.value.paused && playlist.isNotEmpty()) {
             val shown = currentIndex()
             if (shown >= 0) startPlayer(shown, direction = 1, waitFirst = true) else startPlayer(0, direction = 1)
@@ -201,7 +227,8 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun onScreenStopped() {
-        visible = false
+        screens = (screens - 1).coerceAtLeast(0)
+        if (visible) return
         linkJob?.cancel()
         linkJob = null
         playJob?.cancel()
@@ -219,13 +246,15 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
      */
     override fun onNewPhotos(ids: List<String>) {
         // Sent to another album than the one shown: it waits in its album.
-        if (ids.none { inChosenAlbum(it) }) {
+        // "לפני X שנים היום" goes by the date taken, which only Drive's list has, so it looks there.
+        val onThisDay = albumId == State.ALBUM_ON_THIS_DAY
+        if (!onThisDay && ids.none { recordInAlbum(it, albumId) }) {
             Log.i(TAG, "New photos $ids are in another album")
             syncRequests.trySend(Unit)
             return
         }
         viewModelScope.launch {
-            repeat(NEW_PHOTO_TRIES) { attempt ->
+            repeat(if (onThisDay) ON_THIS_DAY_NEW_PHOTO_TRIES else NEW_PHOTO_TRIES) { attempt ->
                 if (attempt > 0) delay(NEW_PHOTO_RETRY_MILLIS)
                 sync(force = true)
                 val newest = ids.lastOrNull { id -> playlist.any { it.id == id } }
@@ -234,7 +263,7 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
                     return@launch
                 }
             }
-            Log.w(TAG, "New photos $ids are not in the Drive folder")
+            Log.w(TAG, "New photos $ids are not in the Drive folder${if (onThisDay) " or not from this day" else ""}")
         }
     }
 
@@ -262,11 +291,18 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    /** Remote up/down: the album menu, on the album shown now. Only albums with photos to show. */
+    /**
+     * Remote up/down: the album menu, on the album shown now. All photos, then "לפני X שנים היום"
+     * when today has photos from earlier years, then the albums. Only lines with photos to show.
+     */
     fun openMenu() {
         val playable = drivePhotos.filter { records[it.id]?.hidden != true }
         val counts = playable.groupingBy { records[it.id]?.albumId }.eachCount()
+        val memories = memoryYears(playable)
         val items = listOf(MenuItem(null, null, playable.size)) +
+            listOfNotNull(
+                memories.takeIf { it.isNotEmpty() }?.let { MenuItem(State.ALBUM_ON_THIS_DAY, onThisDayName(it), it.size) },
+            ) +
             link.albums.value.mapNotNull { album -> counts[album.id]?.let { MenuItem(album.id, album.name, it) } }
         val selected = items.indexOfFirst { it.albumId == albumId }.coerceAtLeast(0)
         _state.update { it.copy(menu = AlbumMenu(items, selected)) }
@@ -288,9 +324,11 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** Shows only [newAlbumId]'s photos (null: all), from the start. An album with nothing to show is ignored. */
     private fun chooseAlbum(newAlbumId: String?, fromPhone: Boolean) {
-        val name = newAlbumId?.let { id -> link.albums.value.firstOrNull { it.id == id }?.name }
-        if (newAlbumId != null && (name == null || drivePhotos.none { inAlbum(it.id, newAlbumId) })) {
+        val name = albumTitle(newAlbumId)
+        val today = LocalDate.now()
+        if (newAlbumId != null && (name == null || drivePhotos.none { inAlbum(it, newAlbumId, today) })) {
             Log.i(TAG, "Album $newAlbumId is unknown or has no photos to show")
+            if (fromPhone && newAlbumId == State.ALBUM_ON_THIS_DAY) notify(app.getString(R.string.on_this_day_none))
             return
         }
         Log.i(TAG, "Album: ${newAlbumId ?: "all photos"}")
@@ -389,17 +427,54 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
         link.report(FamilyLink.Report(photoId, playing = !_state.value.paused, albumId, intervalSec, order))
     }
 
-    private fun inAlbum(photoId: String, album: String?): Boolean =
+    /** [photo] is shown in [album] (null: all photos): not hidden, and in it. */
+    private fun inAlbum(photo: DrivePhoto, album: String?, today: LocalDate): Boolean {
+        val record = records[photo.id]
+        if (record?.hidden == true) return false
+        return when (album) {
+            null -> true
+            State.ALBUM_ON_THIS_DAY -> OnThisDay.yearsAgo(photo, today) != null
+            else -> record?.albumId == album
+        }
+    }
+
+    /** The same, from the record alone, for a photo Drive may not list yet. */
+    private fun recordInAlbum(photoId: String, album: String?): Boolean =
         records[photoId]?.hidden != true && (album == null || records[photoId]?.albumId == album)
 
-    private fun inChosenAlbum(photoId: String): Boolean = inAlbum(photoId, albumId)
+    /** How many years ago each photo was taken, for those taken on today's date in an earlier year. */
+    private fun memoryYears(photos: List<DrivePhoto>): List<Int> {
+        val today = LocalDate.now()
+        return photos.mapNotNull { OnThisDay.yearsAgo(it, today) }
+    }
+
+    /** "לפני שנתיים היום", or for photos from several years "היום, בשנים קודמות". */
+    private fun onThisDayName(years: List<Int>): String {
+        val distinct = years.distinct()
+        return if (distinct.size == 1) app.getString(R.string.on_this_day_one, yearsAgoText(distinct[0]))
+        else app.getString(R.string.on_this_day_many)
+    }
+
+    private fun yearsAgoText(years: Int): String = when (years) {
+        1 -> app.getString(R.string.years_ago_1)
+        2 -> app.getString(R.string.years_ago_2)
+        else -> app.getString(R.string.years_ago_n, years)
+    }
+
+    /** The name of [id]: an album or "לפני X שנים היום". Null for all photos or an unknown album. */
+    private fun albumTitle(id: String?): String? = when (id) {
+        null -> null
+        State.ALBUM_ON_THIS_DAY -> memoryYears(drivePhotos.filter { records[it.id]?.hidden != true })
+            .takeIf { it.isNotEmpty() }?.let(::onThisDayName) ?: app.getString(R.string.on_this_day_many)
+        else -> link.albums.value.firstOrNull { it.id == id }?.name
+    }
 
     /** Album and sender of the photo on screen, once the records, albums or names arrive. */
     private fun refreshDetails() {
         val slide = _state.value.slide ?: return
         val updated = withDetails(slide.photo, slide.image)
         if (updated != slide) _state.update { it.copy(slide = updated) }
-        val name = albumId?.let { id -> link.albums.value.firstOrNull { it.id == id }?.name }
+        val name = albumTitle(albumId)
         if (name != _state.value.albumName) _state.update { it.copy(albumName = name) }
     }
 
@@ -407,7 +482,10 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
         val record = records[photo.id]
         val album = record?.albumId?.let { id -> link.albums.value.firstOrNull { it.id == id }?.name } ?: photo.albumName
         val sender = record?.uploaderUid?.let { link.memberNames.value[it] } ?: photo.ownerName
-        return Slide(photo, image, album, sender)
+        val memory = if (albumId == State.ALBUM_ON_THIS_DAY) {
+            OnThisDay.yearsAgo(photo, LocalDate.now())?.let(::yearsAgoText)
+        } else null
+        return Slide(photo, image, album, sender, memory)
     }
 
     /** Starts the chosen album (or order) over: shuffled again, or from its oldest photo. */
@@ -445,15 +523,18 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** Rebuilds [playlist] from [drivePhotos]: the chosen album, without hidden photos, in the chosen order. */
     private fun mergePlaylist(autoStart: Boolean = true) {
-        var fresh = drivePhotos.filter { inChosenAlbum(it.id) }.associateBy { it.id }
+        // "לפני X שנים היום" follows the date: after midnight it holds the new day's photos.
+        val today = LocalDate.now()
+        var fresh = drivePhotos.filter { inAlbum(it, albumId, today) }.associateBy { it.id }
         if (fresh.isEmpty() && albumId != null) {
-            // Every photo of the album was hidden, moved or deleted: back to all photos.
+            // Every photo of the album was hidden, moved or deleted (or the new day has none): back to all photos.
             Log.i(TAG, "The album has nothing left to show: showing all photos")
             albumId = null
             settings.edit { remove(KEY_ALBUM) }
-            _state.update { it.copy(albumName = null) }
-            fresh = drivePhotos.filter { inChosenAlbum(it.id) }.associateBy { it.id }
+            fresh = drivePhotos.filter { inAlbum(it, null, today) }.associateBy { it.id }
         }
+        val title = albumTitle(albumId)
+        if (title != _state.value.albumName) _state.update { it.copy(albumName = title) }
         val oldIndex = currentIndex()
         val oldCurrent = playlist.getOrNull(oldIndex)
         // The photo on screen was hidden, moved or deleted: it leaves the screen at once.
@@ -604,7 +685,10 @@ class SlideshowViewModel(application: Application) : AndroidViewModel(applicatio
         const val TAG = "FamilyTv"
         const val RETRY_MILLIS = 30_000L
         const val MIN_SYNC_GAP_MILLIS = 30_000L
+        const val SYNC_INTERVAL_MILLIS = FamilyTv.DRIVE_SYNC_INTERVAL_MIN * 60_000L
         const val NEW_PHOTO_TRIES = 4
+        /** While "לפני X שנים היום" plays, a new photo is rarely from this day; fewer Drive reads. */
+        const val ON_THIS_DAY_NEW_PHOTO_TRIES = 2
         const val NEW_PHOTO_RETRY_MILLIS = 3_000L
         const val NOTICE_MILLIS = 4_000L
         const val MIN_INTERVAL_SEC = 3

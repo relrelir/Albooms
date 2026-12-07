@@ -6,6 +6,12 @@
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
     <!-- Progress and result of sending (Android 13+); asked on the first share. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- "תיקייה אוטומטית" only: reads the gallery to see new photos in the chosen album.
+         Asked when the album is chosen, not before. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <application
         android:allowBackup="false"

@@ -64,12 +64,14 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.familytv.phone.gallery.GalleryActivity
+import com.familytv.phone.home.AutoFolderCard
 import com.familytv.phone.home.FamilyCard
 import com.familytv.phone.home.HiddenPhoto
 import com.familytv.phone.home.HomeState
 import com.familytv.phone.home.HomeViewModel
 import com.familytv.phone.home.RemoteState
 import com.familytv.phone.home.RemoteViewModel
+import com.familytv.phone.family.Albums
 import com.familytv.shared.FamilyTv
 import com.familytv.shared.FirestoreNames.State
 
@@ -136,6 +138,7 @@ private fun HomeScreen(viewModel: HomeViewModel = viewModel()) {
                 )
             }
             QueueCard(state, onRetry = viewModel::retryFailed)
+            if (state.isMember) AutoFolderCard()
             if (state.isAdmin) {
                 FamilyCard()
                 TvsCard(busy = state.busy, onPair = { activity?.let(viewModel::scanTv) })
@@ -350,20 +353,20 @@ private fun NowOnTv(state: RemoteState, remote: RemoteViewModel) {
 /** What the TV shows (album), seconds per photo and order. Each change is a command to the TV. */
 @Composable
 private fun PlaySettings(state: RemoteState, remote: RemoteViewModel) {
-    if (state.albums.isNotEmpty()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.remote_album), style = MaterialTheme.typography.bodyMedium)
-            AlbumPicker(
-                albums = state.albums,
-                selectedId = state.albumId,
-                noneLabel = stringResource(R.string.album_all),
-                onSelect = remote::chooseAlbum,
-            )
-        }
+    // "לפני X שנים היום" comes first; the TV says so if today has no photos from earlier years.
+    val onThisDay = Albums.Info(State.ALBUM_ON_THIS_DAY, stringResource(R.string.remote_on_this_day))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(stringResource(R.string.remote_album), style = MaterialTheme.typography.bodyMedium)
+        AlbumPicker(
+            albums = listOf(onThisDay) + state.albums,
+            selectedId = state.albumId,
+            noneLabel = stringResource(R.string.album_all),
+            onSelect = remote::chooseAlbum,
+        )
     }
     var open by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { open = !open }) {

@@ -11,6 +11,7 @@ import com.familytv.shared.drive.DriveClient
 import com.familytv.tv.drive.DriveAuthInterceptor
 import com.familytv.tv.drive.ServiceAccountKey
 import com.familytv.tv.drive.ServiceAccountTokens
+import com.familytv.tv.slideshow.SlideshowViewModel
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import java.util.concurrent.TimeUnit
@@ -41,6 +42,12 @@ class TvApp : Application(), SingletonImageLoader.Factory {
     /** True when the build has both the key and the folder ID. */
     val isConfigured: Boolean
         get() = tokens != null && BuildConfig.DRIVE_FOLDER_ID.isNotEmpty()
+
+    /**
+     * The slideshow, shared by the app's screen and the screensaver: one Drive list, one Firestore
+     * link, and the screensaver goes on from the photo the app showed. It lives as long as the app.
+     */
+    val slideshow: SlideshowViewModel by lazy { SlideshowViewModel(this) }
 
     /** Coil loads the photos. Its disk cache is the TV's photo cache, dropping least-recently-used photos. */
     override fun newImageLoader(context: PlatformContext): ImageLoader =

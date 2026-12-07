@@ -7,6 +7,10 @@ import androidx.exifinterface.media.ExifInterface
 import com.familytv.shared.FamilyTv
 import java.io.File
 import java.io.IOException
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlin.math.max
 
 /** The photo cannot be turned into a JPEG (unknown format, or a broken file). */
@@ -27,7 +31,7 @@ object PhotoProcessor {
         val exif = runCatching { ExifInterface(original) }.getOrNull()
         val orientation = exif?.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
             ?: ExifInterface.ORIENTATION_NORMAL
-        val takenAt = exif?.let { it.dateTimeOriginal ?: it.dateTimeDigitized }
+        val takenAt = exif?.let(::takenAtMillis)
 
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(original.path, bounds)
@@ -111,6 +115,27 @@ object PhotoProcessor {
         out.setAttribute(ExifInterface.TAG_PIXEL_Y_DIMENSION, height.toString())
         out.saveAttributes()
     }
+
+    /**
+     * When the photo was taken: EXIF's original time (or digitized time), in the time zone it
+     * recorded, otherwise the phone's. Null when the photo has neither (WhatsApp, screenshots).
+     */
+    private fun takenAtMillis(exif: ExifInterface): Long? {
+        val tags = listOf(
+            ExifInterface.TAG_DATETIME_ORIGINAL to ExifInterface.TAG_OFFSET_TIME_ORIGINAL,
+            ExifInterface.TAG_DATETIME_DIGITIZED to ExifInterface.TAG_OFFSET_TIME_DIGITIZED,
+        )
+        for ((timeTag, offsetTag) in tags) {
+            val text = exif.getAttribute(timeTag)?.trim() ?: continue
+            val local = runCatching { LocalDateTime.parse(text, EXIF_TIME) }.getOrNull() ?: continue
+            val offset = exif.getAttribute(offsetTag)?.let { runCatching { ZoneOffset.of(it.trim()) }.getOrNull() }
+            val instant = if (offset != null) local.toInstant(offset) else local.atZone(ZoneId.systemDefault()).toInstant()
+            return instant.toEpochMilli()
+        }
+        return null
+    }
+
+    private val EXIF_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy:MM:dd HH:mm:ss")
 
     private fun jpegName(displayName: String): String {
         val base = displayName.substringBeforeLast('.', displayName).ifBlank { "photo" }

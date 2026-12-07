@@ -23,6 +23,7 @@ credentials = "1.6.0"
 googleid = "1.2.1"
 # Pairing QR: drawn on the TV with ZXing, scanned on the phone with the Google code scanner (ML Kit).
 zxing = "3.5.4"
+junit = "4.13.2"
 codeScanner = "16.1.0"
 
 [libraries]
@@ -57,6 +58,7 @@ credentials = { module = "androidx.credentials:credentials", version.ref = "cred
 credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "credentials" }
 googleid = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "googleid" }
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
+junit = { module = "junit:junit", version.ref = "junit" }
 code-scanner = { module = "com.google.android.gms:play-services-code-scanner", version.ref = "codeScanner" }
 
 [plugins]

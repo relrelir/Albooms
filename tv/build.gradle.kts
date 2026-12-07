@@ -21,8 +21,8 @@ android {
         applicationId = "com.familytv.tv"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
 
         // The shared Drive folder the TV shows: drive.folderId in local.properties.
         buildConfigField(
@@ -100,4 +100,6 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.coil.network.okhttp)
     implementation(libs.zxing.core)
+
+    testImplementation(libs.junit)
 }

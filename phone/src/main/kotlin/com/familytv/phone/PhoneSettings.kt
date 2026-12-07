@@ -42,6 +42,21 @@ class PhoneSettings(context: Context) {
         get() = prefs.getString(KEY_TV, null)
         set(value) = prefs.edit { putString(KEY_TV, value) }
 
+    /** "תיקייה אוטומטית": the gallery album (MediaStore bucket) whose new photos are sent; null when off. */
+    var autoFolderId: String?
+        get() = prefs.getString(KEY_AUTO_FOLDER, null)
+        set(value) = prefs.edit { putString(KEY_AUTO_FOLDER, value) }
+
+    /** Its name, as the gallery showed it when chosen. */
+    var autoFolderName: String?
+        get() = prefs.getString(KEY_AUTO_FOLDER_NAME, null)
+        set(value) = prefs.edit { putString(KEY_AUTO_FOLDER_NAME, value) }
+
+    /** The family album its photos go into; null for none. */
+    var autoAlbumId: String?
+        get() = prefs.getString(KEY_AUTO_ALBUM, null)
+        set(value) = prefs.edit { putString(KEY_AUTO_ALBUM, value) }
+
     /** The family folder in Drive: from Firestore, or the one built in from local.properties until then. */
     val driveFolderId: String? get() = configFolderId ?: BuildConfig.DRIVE_FOLDER_ID.ifEmpty { null }
 
@@ -53,5 +68,8 @@ class PhoneSettings(context: Context) {
         const val KEY_CONFIG_FOLDER = "config_folder"
         const val KEY_TV = "tv"
         const val KEY_LAST_ALBUM = "last_album"
+        const val KEY_AUTO_FOLDER = "auto_folder"
+        const val KEY_AUTO_FOLDER_NAME = "auto_folder_name"
+        const val KEY_AUTO_ALBUM = "auto_album"
     }
 }

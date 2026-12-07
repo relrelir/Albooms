@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,7 +40,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -52,6 +52,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private const val CROSSFADE_MILLIS = 1000
+/** Unicode "first strong isolate" and "pop directional isolate": keep a name or a number in its own direction. */
+private const val ISOLATE_START = "\u2068"
+private const val ISOLATE_END = "\u2069"
 private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d 'ב'MMMM yyyy", Locale.forLanguageTag("he"))
 
 /**
@@ -59,7 +62,7 @@ private val DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("d 'ב'
  * Until the TV is paired, the pairing QR covers it; OK puts that aside for now.
  */
 @Composable
-fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
+fun SlideshowScreen(viewModel: SlideshowViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
 
@@ -82,40 +85,7 @@ fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
                 .focusable()
                 .onKeyEvent { handleKey(it, state, viewModel) },
         ) {
-            Crossfade(
-                targetState = state.slide,
-                animationSpec = tween(CROSSFADE_MILLIS),
-                label = "slide",
-            ) { slide ->
-                if (slide != null) {
-                    Image(
-                        bitmap = slide.image,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                    )
-                }
-            }
-
-            val slide = state.slide
-            if (slide == null) {
-                StatusMessage(state.status, Modifier.align(Alignment.Center))
-            } else {
-                if (state.paused) {
-                    InfoOverlay(slide, state.position, state.total, Modifier.align(Alignment.BottomCenter))
-                    Badge(stringResource(R.string.paused), Modifier.align(Alignment.TopStart).padding(48.dp))
-                    state.albumName?.let {
-                        Badge(stringResource(R.string.album_badge, it), Modifier.align(Alignment.TopCenter).padding(48.dp))
-                    }
-                }
-                if (state.offline) {
-                    Badge(stringResource(R.string.offline), Modifier.align(Alignment.TopEnd).padding(48.dp))
-                }
-            }
-
-            state.notice?.let {
-                Badge(it, Modifier.align(Alignment.TopCenter).padding(48.dp))
-            }
+            SlideshowLayers(state)
             state.menu?.let { AlbumMenuPanel(it, Modifier.align(Alignment.CenterStart)) }
 
             val pairing = state.pairing
@@ -124,6 +94,66 @@ fun SlideshowScreen(viewModel: SlideshowViewModel = viewModel()) {
     }
 
     LaunchedEffect(Unit) { focusRequester.requestFocus() }
+}
+
+/**
+ * The screensaver: the same slideshow, playing, without the remote (any button ends the
+ * screensaver) and without the pairing QR.
+ */
+@Composable
+fun DreamSlideshow(viewModel: SlideshowViewModel) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+
+    LifecycleStartEffect(viewModel) {
+        viewModel.onScreenStarted(dream = true)
+        onStopOrDispose { viewModel.onScreenStopped() }
+    }
+
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) { SlideshowLayers(state) }
+    }
+}
+
+/** The photo, with its badges and details; or a status message while there is none. */
+@Composable
+private fun BoxScope.SlideshowLayers(state: SlideshowState) {
+    Crossfade(
+        targetState = state.slide,
+        animationSpec = tween(CROSSFADE_MILLIS),
+        label = "slide",
+    ) { slide ->
+        if (slide != null) {
+            Image(
+                bitmap = slide.image,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
+            )
+        }
+    }
+
+    val slide = state.slide
+    if (slide == null) {
+        StatusMessage(state.status, Modifier.align(Alignment.Center))
+    } else {
+        if (state.paused) {
+            InfoOverlay(slide, state.position, state.total, Modifier.align(Alignment.BottomCenter))
+            Badge(stringResource(R.string.paused), Modifier.align(Alignment.TopStart).padding(48.dp))
+            state.albumName?.let {
+                Badge(stringResource(R.string.album_badge, it), Modifier.align(Alignment.TopCenter).padding(48.dp))
+            }
+        } else {
+            // "לפני X שנים היום": each photo says how long ago it was.
+            slide.memory?.let { Badge(it, Modifier.align(Alignment.TopStart).padding(48.dp)) }
+        }
+        if (state.offline) {
+            Badge(stringResource(R.string.offline), Modifier.align(Alignment.TopEnd).padding(48.dp))
+        }
+    }
+
+    state.notice?.let {
+        Badge(it, Modifier.align(Alignment.TopCenter).padding(48.dp))
+    }
 }
 
 private fun handleKey(event: KeyEvent, state: SlideshowState, viewModel: SlideshowViewModel): Boolean {
@@ -213,12 +243,13 @@ private fun StatusMessage(status: Status, modifier: Modifier = Modifier) {
 @Composable
 private fun InfoOverlay(slide: Slide, position: Int, total: Int, modifier: Modifier = Modifier) {
     val photo = slide.photo
-    val date = remember(photo.id) {
-        DATE_FORMAT.format(Instant.ofEpochMilli(photo.displayDateMillis).atZone(ZoneId.systemDefault()))
+    val date = remember(photo.id, slide.memory) {
+        val day = DATE_FORMAT.format(Instant.ofEpochMilli(photo.displayDateMillis).atZone(ZoneId.systemDefault()))
+        if (slide.memory != null) "$day (${slide.memory})" else day
     }
     val album = slide.albumName ?: stringResource(R.string.info_no_album)
     // Names are often in English. Isolate them so they don't pull nearby numbers out of the Hebrew order.
-    val uploader = slide.senderName?.let { stringResource(R.string.info_uploaded_by, "⁨$it⁩") }
+    val uploader = slide.senderName?.let { stringResource(R.string.info_uploaded_by, "$ISOLATE_START$it$ISOLATE_END") }
     val place = stringResource(R.string.info_position, position, total)
 
     Column(
@@ -230,7 +261,7 @@ private fun InfoOverlay(slide: Slide, position: Int, total: Int, modifier: Modif
         Text(text = album, style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(8.dp))
         Text(
-            text = listOfNotNull(date, uploader, place).joinToString("  ·  ") { "⁨$it⁩" },
+            text = listOfNotNull(date, uploader, place).joinToString("  ·  ") { "$ISOLATE_START$it$ISOLATE_END" },
             style = MaterialTheme.typography.titleMedium,
             color = Color.White.copy(alpha = 0.8f),
         )
