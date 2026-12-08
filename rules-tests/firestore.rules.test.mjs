@@ -51,6 +51,7 @@ beforeEach(async () => {
     await setDoc(doc(db, `tvs/${PAIRED_TV}`), { name: 'סלון', pairedBy: ADMIN, pairedAt: Timestamp.now() });
     await setDoc(doc(db, 'albums/trip'), { name: 'טיול', coverPhotoId: null, createdBy: ADMIN });
     await setDoc(doc(db, 'photos/kid-photo'), sharedPhoto(KID, Timestamp.now()));
+    await setDoc(doc(db, 'thumbs/kid-photo'), thumb());
     await setDoc(doc(db, 'photos/drive-photo'), { ...drivePhoto(Timestamp.now()), hidden: true });
     await setDoc(doc(db, `tvs/${PAIRED_TV}/commands/c1`), command(KID, Timestamp.now()));
   });
@@ -74,8 +75,17 @@ function sharedPhoto(uid, updatedAt = serverTimestamp()) {
     hidden: false,
     source: 'share',
     sourceHash: 'hash',
-    thumb: Bytes.fromUint8Array(new Uint8Array(100)),
   };
+}
+
+const thumb = (size = 100) => ({ thumb: Bytes.fromUint8Array(new Uint8Array(size)) });
+
+// As the apps send a photo: its record and its thumbnail in one write.
+function sendWithThumb(db, id, record) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, `photos/${id}`), record);
+  batch.set(doc(db, `thumbs/${id}`), thumb());
+  return batch.commit();
 }
 
 function drivePhoto(updatedAt = serverTimestamp()) {
@@ -106,7 +116,7 @@ describe('outsiders get nothing', () => {
   for (const [who, db] of [['signed-in stranger', () => as(OUTSIDER)], ['not signed in', anonymous]]) {
     test(`${who}: no reads`, async () => {
       for (const path of ['family/config', `members/${KID}`, `tvs/${PAIRED_TV}`, 'photos/kid-photo',
-        'albums/trip', `tvs/${PAIRED_TV}/state/current`]) {
+        'thumbs/kid-photo', 'albums/trip', `tvs/${PAIRED_TV}/state/current`]) {
         await assertFails(getDoc(doc(db(), path)));
       }
       await assertFails(getDocs(collection(db(), 'photos')));
@@ -115,6 +125,7 @@ describe('outsiders get nothing', () => {
 
     test(`${who}: no writes`, async () => {
       await assertFails(setDoc(doc(db(), 'photos/new'), sharedPhoto(OUTSIDER)));
+      await assertFails(setDoc(doc(db(), 'thumbs/kid-photo'), thumb()));
       await assertFails(setDoc(doc(db(), `members/${OUTSIDER}`), { name: 'x', role: 'admin' }));
       await assertFails(setDoc(doc(db(), `tvs/${PAIRED_TV}/commands/c2`), command(OUTSIDER)));
       await assertFails(updateDoc(doc(db(), 'photos/kid-photo'), { hidden: true, updatedAt: serverTimestamp() }));
@@ -131,7 +142,8 @@ describe('outsiders get nothing', () => {
 describe('family members', () => {
   test('read everything the apps show', async () => {
     const db = as(KID);
-    for (const path of ['family/config', `members/${ADMIN}`, `tvs/${PAIRED_TV}`, 'photos/kid-photo', 'albums/trip']) {
+    for (const path of ['family/config', `members/${ADMIN}`, `tvs/${PAIRED_TV}`, 'photos/kid-photo',
+      'thumbs/kid-photo', 'albums/trip']) {
       await assertSucceeds(getDoc(doc(db, path)));
     }
     await assertSucceeds(getDocs(collection(db, 'photos')));
@@ -145,8 +157,21 @@ describe('family members', () => {
     await assertFails(setDoc(doc(db, 'photos/old-time'), sharedPhoto(KID, Timestamp.now())));
     await assertFails(setDoc(doc(db, 'photos/extra'), { ...sharedPhoto(KID), note: 'x' }));
     await assertFails(setDoc(doc(db, 'photos/no-album'), { ...sharedPhoto(KID), albumId: 'missing' }));
-    const big = Bytes.fromUint8Array(new Uint8Array(101 * 1024));
-    await assertFails(setDoc(doc(db, 'photos/big'), { ...sharedPhoto(KID), thumb: big }));
+    // The thumbnail no longer goes in the record.
+    await assertFails(setDoc(doc(db, 'photos/with-thumb'), { ...sharedPhoto(KID), ...thumb() }));
+  });
+
+  test('send the thumbnail of their own photo only', async () => {
+    const db = as(KID);
+    await assertSucceeds(sendWithThumb(db, 'new', sharedPhoto(KID)));
+    await assertSucceeds(setDoc(doc(db, 'thumbs/kid-photo'), thumb(2000)));
+    await assertFails(setDoc(doc(db, 'thumbs/no-record'), thumb()));
+    await assertFails(setDoc(doc(db, 'thumbs/drive-photo'), thumb()));
+    await assertFails(setDoc(doc(as(ADMIN), 'thumbs/kid-photo'), thumb()));
+    await assertFails(setDoc(doc(db, 'thumbs/kid-photo'), thumb(101 * 1024)));
+    await assertFails(setDoc(doc(db, 'thumbs/kid-photo'), { ...thumb(), note: 'x' }));
+    await assertFails(setDoc(doc(db, 'thumbs/kid-photo'), { thumb: 'not bytes' }));
+    await assertFails(deleteDoc(doc(db, 'thumbs/kid-photo')));
   });
 
   test('hide, restore and move any photo, but not change its content', async () => {
@@ -159,7 +184,7 @@ describe('family members', () => {
   });
 
   test('replace a record the TV made, when they sent that file', async () => {
-    await assertSucceeds(setDoc(doc(as(KID), 'photos/drive-photo'), sharedPhoto(KID)));
+    await assertSucceeds(sendWithThumb(as(KID), 'drive-photo', sharedPhoto(KID)));
     await assertFails(setDoc(doc(as(ADMIN), 'photos/drive-photo'), drivePhoto()));
   });
 
@@ -234,6 +259,7 @@ describe('pairing a TV', () => {
     await assertFails(setDoc(doc(tv, `pairing/${PAIRED_TV}`), { code: CODE, createdAt: serverTimestamp() }));
     await assertFails(setDoc(doc(tv, `pairing/${NEW_TV}`), { code: 'short', createdAt: serverTimestamp() }));
     await assertFails(getDoc(doc(tv, 'photos/kid-photo')));
+    await assertFails(getDoc(doc(tv, 'thumbs/kid-photo')));
     await assertFails(getDoc(doc(tv, 'family/config')));
     await assertFails(setDoc(doc(tv, `tvs/${NEW_TV}`), { name: 'אני', pairedBy: NEW_TV, pairedAt: serverTimestamp(), pairingCode: CODE }));
   });
@@ -257,7 +283,7 @@ describe('pairing a TV', () => {
 describe('a paired TV', () => {
   test('reads photos, albums, members and the folder', async () => {
     const tv = as(PAIRED_TV);
-    for (const path of ['family/config', `members/${KID}`, 'photos/kid-photo', 'albums/trip']) {
+    for (const path of ['family/config', `members/${KID}`, 'photos/kid-photo', 'thumbs/kid-photo', 'albums/trip']) {
       await assertSucceeds(getDoc(doc(tv, path)));
     }
     await assertSucceeds(getDocs(collection(tv, 'photos')));
@@ -285,7 +311,7 @@ describe('a paired TV', () => {
 
   test('adds records for Drive files only, and never un-hides one', async () => {
     const tv = as(PAIRED_TV);
-    await assertSucceeds(setDoc(doc(tv, 'photos/from-computer'), drivePhoto()));
+    await assertSucceeds(sendWithThumb(tv, 'from-computer', drivePhoto()));
     // As the TV app writes it: no sender, the dates from Drive.
     await assertSucceeds(setDoc(doc(tv, 'photos/from-computer-2'), {
       ...drivePhoto(), uploaderUid: null, takenAt: Timestamp.now(), uploadedAt: Timestamp.now(), width: 0, height: 0,
@@ -298,6 +324,14 @@ describe('a paired TV', () => {
     await assertSucceeds(setDoc(doc(tv, 'albums/folder-album'), { name: 'מהמחשב', driveFolderId: 'sub', coverPhotoId: null, createdBy: PAIRED_TV }));
     await assertFails(deleteDoc(doc(tv, 'photos/drive-photo')));
   });
+
+  test('writes thumbnails of Drive records only', async () => {
+    const tv = as(PAIRED_TV);
+    await assertSucceeds(setDoc(doc(tv, 'thumbs/drive-photo'), thumb()));
+    await assertFails(setDoc(doc(tv, 'thumbs/kid-photo'), thumb()));
+    await assertFails(setDoc(doc(tv, 'thumbs/no-record'), thumb()));
+    await assertFails(deleteDoc(doc(tv, 'thumbs/drive-photo')));
+  });
 });
 
 describe('the admin', () => {
@@ -308,6 +342,7 @@ describe('the admin', () => {
     await assertSucceeds(updateDoc(doc(db, `tvs/${PAIRED_TV}`), { name: 'סלון גדול' }));
     await assertSucceeds(deleteDoc(doc(db, `tvs/${PAIRED_TV}`)));
     await assertSucceeds(deleteDoc(doc(db, 'photos/kid-photo')));
+    await assertSucceeds(deleteDoc(doc(db, 'thumbs/kid-photo')));
   });
 
   test('cannot lock themselves out', async () => {

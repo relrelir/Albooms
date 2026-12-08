@@ -7,14 +7,20 @@
 //   node scripts/firestore-admin.mjs member <uid> <name> [admin|member]
 //   node scripts/firestore-admin.mjs tv <tvId> <name> <pairedByUid>
 //   node scripts/firestore-admin.mjs unpair <tvId>      (the TV shows its pairing QR again)
+//   node scripts/firestore-admin.mjs thumbs             (stage 9: moves each record's thumb to thumbs/)
 //   node scripts/firestore-admin.mjs show
 import { execSync } from 'node:child_process';
 
-const PROJECT = 'family-tv-album';
-const BASE = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
+// With FIRESTORE_EMULATOR_HOST set (as `firebase emulators:exec` does), it works on the emulator's
+// demo project instead, for trying a command out.
+const EMULATOR = process.env.FIRESTORE_EMULATOR_HOST;
+const PROJECT = EMULATOR ? 'demo-family-tv' : 'family-tv-album';
+const DOCS = `projects/${PROJECT}/databases/(default)/documents`;
+const BASE = EMULATOR ? `http://${EMULATOR}/v1/${DOCS}` : `https://firestore.googleapis.com/v1/${DOCS}`;
 const COLORS = ['#E57373', '#64B5F6', '#81C784', '#FFB74D', '#BA68C8', '#4DB6AC'];
 
-const token = execSync(`gcloud auth print-access-token --project=${PROJECT}`, { encoding: 'utf8' }).trim();
+// The emulator takes "owner" as a token that passes every rule.
+const token = EMULATOR ? 'owner' : execSync(`gcloud auth print-access-token --project=${PROJECT}`, { encoding: 'utf8' }).trim();
 const headers = { Authorization: `Bearer ${token}`, 'x-goog-user-project': PROJECT, 'Content-Type': 'application/json' };
 
 const str = (v) => ({ stringValue: v });
@@ -28,6 +34,14 @@ async function call(method, path, body) {
 }
 
 const write = (path, fields) => call('PATCH', path, { fields });
+
+// Several writes that happen together or not at all.
+async function commit(writes) {
+  const res = await fetch(`${BASE}:commit`, { method: 'POST', headers, body: JSON.stringify({ writes }) });
+  const json = await res.json();
+  if (!res.ok) throw new Error(`commit: ${res.status} ${json.error?.message ?? ''}`);
+  return json;
+}
 
 const [command, ...args] = process.argv.slice(2);
 switch (command) {
@@ -61,6 +75,29 @@ switch (command) {
     console.log(`tvs/${tvId} deleted: the TV is no longer paired`);
     break;
   }
+  case 'thumbs': {
+    // Until stage 9 the thumbnail was a field of photos/{id}. Each record with one gets thumbs/{id}
+    // and loses the field, in one write. updatedAt stays, so the devices do not read every record again.
+    let moved = 0;
+    let pageToken = '';
+    do {
+      const page = await call('GET', `photos?pageSize=100${pageToken && `&pageToken=${encodeURIComponent(pageToken)}`}`);
+      for (const d of page.documents ?? []) {
+        const thumb = d.fields?.thumb;
+        if (!thumb) continue;
+        const id = d.name.split('/').pop();
+        await commit([
+          { update: { name: `${DOCS}/thumbs/${id}`, fields: { thumb } } },
+          // Only the thumb field changes (it is left out, so it goes); the record must still be there.
+          { update: { name: d.name, fields: {} }, updateMask: { fieldPaths: ['thumb'] }, currentDocument: { exists: true } },
+        ]);
+        moved++;
+      }
+      pageToken = page.nextPageToken ?? '';
+    } while (pageToken);
+    console.log(`${moved} thumbnails moved to thumbs/`);
+    break;
+  }
   case 'show': {
     for (const collection of ['members', 'tvs']) {
       const docs = (await call('GET', collection)).documents ?? [];
@@ -70,6 +107,6 @@ switch (command) {
     break;
   }
   default:
-    console.log('Usage: config <driveFolderId> <adminUid> | member <uid> <name> [admin|member] | tv <tvId> <name> <pairedByUid> | unpair <tvId> | show');
+    console.log('Usage: config <driveFolderId> <adminUid> | member <uid> <name> [admin|member] | tv <tvId> <name> <pairedByUid> | unpair <tvId> | thumbs | show');
     process.exit(1);
 }

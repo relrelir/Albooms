@@ -76,7 +76,7 @@ class GalleryViewModel(app: Application) : AndroidViewModel(app) {
                 launch { readNames() }
                 launch { readTvs() }
                 try {
-                    if (catalog.refresh() > 0) ThumbCache.clear()
+                    if (catalog.refresh() > 0) ThumbCache.forgetMissing()
                     show(catalog.all())
                 } catch (e: CancellationException) {
                     throw e

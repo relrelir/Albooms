@@ -1,7 +1,8 @@
 rules_version = '2';
 
 // Who may do what (SPEC.md, "Firebase" and "צימוד טלוויזיה"):
-// - Family members (members/{uid}) read everything, send photo records, hide photos and send
+// - Family members (members/{uid}) read everything, send photo records (and their thumbnails in
+//   thumbs/), hide photos and send
 //   commands to the TVs. The admin (role 'admin') also manages members, TVs and albums.
 // - A TV signs in anonymously. Before pairing it may only offer a pairing code (pairing/{its uid}).
 //   The admin pairs it by scanning its QR, which creates tvs/{its uid}; from then on it reads,
@@ -53,14 +54,23 @@ service cloud.firestore {
 
     // ---- Photos ----
 
+    // The thumbnail is not here but in thumbs/{photoId}, so reading every record stays small.
     function photoFields(data) {
       return data.keys().hasOnly(['albumId', 'uploaderUid', 'takenAt', 'uploadedAt', 'updatedAt',
-                                  'width', 'height', 'hidden', 'source', 'sourceHash', 'thumb'])
+                                  'width', 'height', 'hidden', 'source', 'sourceHash'])
         && data.updatedAt == request.time
         && data.width is int && data.height is int
         && data.hidden is bool
-        && data.sourceHash is string && data.sourceHash.size() <= 100
-        && data.thumb is bytes && data.thumb.size() <= 100 * 1024;
+        && data.sourceHash is string && data.sourceHash.size() <= 100;
+    }
+
+    // Whoever may write the photo's record may write its thumbnail, in the same batch or after:
+    // the sender for their own photo, a TV for a file it found in Drive.
+    function mayWriteThumb(photoId) {
+      let path = /databases/$(database)/documents/photos/$(photoId);
+      return existsAfter(path)
+        && ((isMember() && getAfter(path).data.get('uploaderUid', null) == request.auth.uid)
+            || (isTv() && getAfter(path).data.source == 'drive'));
     }
 
     // A record as the phone writes it after uploading to Drive.
@@ -190,6 +200,16 @@ service cloud.firestore {
         // The TV refreshes its own Drive records, but never un-hides one.
         || (isTv() && resource.data.source == 'drive' && isDrivePhoto(request.resource.data)
           && request.resource.data.hidden == resource.data.hidden);
+      allow delete: if isAdmin();
+    }
+
+    // thumbs/{photoId}: the small JPEG the phones show (about 320 pixels), read only when shown.
+    match /thumbs/{photoId} {
+      allow read: if isMember() || isTv();
+      allow create, update: if request.resource.data.keys().hasOnly(['thumb'])
+        && request.resource.data.thumb is bytes
+        && request.resource.data.thumb.size() <= 100 * 1024
+        && mayWriteThumb(photoId);
       allow delete: if isAdmin();
     }
 

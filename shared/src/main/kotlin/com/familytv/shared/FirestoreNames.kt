@@ -6,6 +6,8 @@ object FirestoreNames {
     const val MEMBERS = "members"
     const val TVS = "tvs"
     const val PHOTOS = "photos"
+    /** thumbs/{photoId}: the photo's small JPEG, apart from its record so reading every record stays small. */
+    const val THUMBS = "thumbs"
     const val ALBUMS = "albums"
     /** joinRequests/{uid}: someone signed in who asks to join the family; the admin approves. */
     const val JOIN_REQUESTS = "joinRequests"
@@ -102,6 +104,14 @@ object FirestoreNames {
         const val PAYLOAD_ORDER = "order"
     }
 
+    /** thumbs/{photoId}, written with the photo's record. */
+    object Thumb {
+        /** A small JPEG (about 320 pixels, 20KB), as bytes. */
+        const val THUMB = "thumb"
+        /** As in firestore.rules. */
+        const val MAX_BYTES = 100 * 1024
+    }
+
     /** pairing/{tvId} */
     object Pairing {
         const val CODE = "code"
@@ -121,8 +131,6 @@ object FirestoreNames {
         const val HIDDEN = "hidden"
         const val SOURCE = "source"
         const val SOURCE_HASH = "sourceHash"
-        /** A small JPEG (about 320 pixels, 20KB), as bytes. */
-        const val THUMB = "thumb"
 
         const val SOURCE_SHARE = "share"
         /** A file added to Drive without the app; the TV makes its record. */

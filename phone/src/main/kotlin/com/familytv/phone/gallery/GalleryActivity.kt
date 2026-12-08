@@ -65,7 +65,6 @@ import com.familytv.phone.R
 import com.familytv.phone.family.Albums
 import com.familytv.shared.FirestoreNames.Album
 import kotlinx.coroutines.delay
-import java.io.File
 
 /** "הגלריה המשותפת": all the family's photos. Family members only (the home screen opens it). */
 class GalleryActivity : ComponentActivity() {
@@ -130,7 +129,7 @@ private fun GalleryScreen(viewModel: GalleryViewModel = viewModel()) {
             ) {
                 items(shown, key = { it.id }) { photo ->
                     Thumb(
-                        photo.thumb,
+                        photo,
                         ContentScale.Crop,
                         Modifier
                             .aspectRatio(1f)
@@ -225,7 +224,7 @@ private fun PhotoDialog(photo: CatalogPhoto, state: GalleryState, viewModel: Gal
                 modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
                 Thumb(
-                    photo.thumb,
+                    photo,
                     ContentScale.Fit,
                     Modifier
                         .fillMaxWidth()
@@ -336,10 +335,10 @@ private fun NameDialog(title: String, initial: String, onConfirm: (String) -> Un
     )
 }
 
-/** A thumbnail from the phone's copy; a plain square until it is read. */
+/** A photo's thumbnail, read from Firestore the first time it is shown; a plain square until then. */
 @Composable
-private fun Thumb(file: File, contentScale: ContentScale, modifier: Modifier, background: Color = Color.DarkGray) {
-    val bitmap by produceState(ThumbCache.peek(file), file) { value = ThumbCache.load(file) }
+private fun Thumb(photo: CatalogPhoto, contentScale: ContentScale, modifier: Modifier, background: Color = Color.DarkGray) {
+    val bitmap by produceState(ThumbCache.peek(photo.thumb), photo.thumb) { value = ThumbCache.load(photo.id, photo.thumb) }
     Box(modifier.background(background), contentAlignment = Alignment.Center) {
         bitmap?.let {
             val image = remember(it) { it.asImageBitmap() }

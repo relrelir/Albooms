@@ -29,13 +29,13 @@ data class CatalogPhoto(
 )
 
 /**
- * The family's photo records, kept on the phone with their thumbnails, so opening the gallery reads
- * only what changed since the last time (photos where updatedAt is newer), never the whole
- * collection again. The first time, it reads every record once.
+ * The family's photo records, kept on the phone, so opening the gallery reads only what changed
+ * since the last time (photos where updatedAt is newer), never the whole collection again. The first
+ * time, it reads every record once. Thumbnails are read apart, when shown ([ThumbCache]).
  */
 class PhotoCatalog(context: Context) {
-    private val dir = File(context.applicationContext.filesDir, "catalog")
-    private val thumbs = File(dir, "thumbs")
+    private val app = context.applicationContext
+    private val dir = File(app.filesDir, "catalog")
     private val file = File(dir, "records.json")
     private val lock = Mutex()
     private val photos = LinkedHashMap<String, CatalogPhoto>()
@@ -59,10 +59,7 @@ class PhotoCatalog(context: Context) {
                 // Only the server: a cached answer could move [seen] past changes it does not have.
                 .get(Source.SERVER).await()
             withContext(Dispatchers.IO) {
-                thumbs.mkdirs()
                 for (doc in page.documents) {
-                    val thumb = File(thumbs, "${doc.id}.jpg")
-                    doc.getBlob(Photo.THUMB)?.toBytes()?.let { thumb.writeBytes(it) }
                     val date = doc.getTimestamp(Photo.TAKEN_AT) ?: doc.getTimestamp(Photo.UPLOADED_AT)
                     photos[doc.id] = CatalogPhoto(
                         id = doc.id,
@@ -70,7 +67,7 @@ class PhotoCatalog(context: Context) {
                         uploaderUid = doc.getString(Photo.UPLOADER_UID),
                         hidden = doc.getBoolean(Photo.HIDDEN) == true,
                         dateMillis = date?.toDate()?.time ?: 0L,
-                        thumb = thumb,
+                        thumb = ThumbCache.file(app, doc.id),
                     )
                     doc.getTimestamp(Photo.UPDATED_AT)?.let { if (it > seen) seen = it }
                 }
@@ -104,7 +101,7 @@ class PhotoCatalog(context: Context) {
                             uploaderUid = p.stringOrNull("u"),
                             hidden = p.optBoolean("h"),
                             dateMillis = p.optLong("d"),
-                            thumb = File(thumbs, "$id.jpg"),
+                            thumb = ThumbCache.file(app, id),
                         )
                     }
                 }

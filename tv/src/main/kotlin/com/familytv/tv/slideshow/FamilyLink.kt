@@ -7,6 +7,7 @@ import com.familytv.shared.FirestoreNames.Album
 import com.familytv.shared.FirestoreNames.Command
 import com.familytv.shared.FirestoreNames.Photo
 import com.familytv.shared.FirestoreNames.State
+import com.familytv.shared.FirestoreNames.Thumb
 import com.familytv.shared.PairingLink
 import com.familytv.shared.drive.DriveClient
 import com.familytv.shared.drive.DrivePhoto
@@ -180,7 +181,7 @@ class FamilyLink(context: Context) {
     }
 
     /**
-     * Adds a record, with a thumbnail, for each Drive photo that has none: files put in the folder
+     * Adds a record, and its thumbnail in thumbs/, for each Drive photo that has none: files put in the folder
      * without the app (for example from a computer). Skips files added in the last minutes, since a
      * phone may still be writing their record. At most [MAX_NEW_RECORDS] per call.
      */
@@ -213,8 +214,10 @@ class FamilyLink(context: Context) {
                     }
                     val thumb = withContext(Dispatchers.IO) { thumbnail(photo, drive) } ?: continue
                     withTimeout(WRITE_TIMEOUT_MILLIS) {
-                        db.collection(FirestoreNames.PHOTOS).document(photo.id)
-                            .set(driveRecord(photo, thumb, albumId)).await()
+                        db.batch()
+                            .set(db.collection(FirestoreNames.PHOTOS).document(photo.id), driveRecord(photo, albumId))
+                            .set(db.collection(FirestoreNames.THUMBS).document(photo.id), mapOf(Thumb.THUMB to Blob.fromBytes(thumb)))
+                            .commit().await()
                     }
                     done[photo.id] = RecordInfo(hidden = false, albumId = albumId, uploaderUid = null)
                 } catch (e: TimeoutCancellationException) {
@@ -476,7 +479,7 @@ class FamilyLink(context: Context) {
     private fun thumbnail(photo: DrivePhoto, drive: DriveClient): ByteArray? {
         val url = DriveClient.resizedUrl(photo, THUMB_SIDE_PX) ?: return null
         return try {
-            drive.download(url).takeIf { it.size <= MAX_THUMB_BYTES }
+            drive.download(url).takeIf { it.size <= Thumb.MAX_BYTES }
                 ?: null.also { Log.w(TAG, "Thumbnail of ${photo.id} is too big") }
         } catch (e: IOException) {
             Log.w(TAG, "Could not get the thumbnail of ${photo.id}", e)
@@ -484,7 +487,7 @@ class FamilyLink(context: Context) {
         }
     }
 
-    private fun driveRecord(photo: DrivePhoto, thumb: ByteArray, albumId: String?): Map<String, Any?> = mapOf(
+    private fun driveRecord(photo: DrivePhoto, albumId: String?): Map<String, Any?> = mapOf(
         Photo.ALBUM_ID to albumId,
         Photo.UPLOADER_UID to null,
         Photo.TAKEN_AT to photo.takenAtMillis?.let { Timestamp(Date(it)) },
@@ -495,7 +498,6 @@ class FamilyLink(context: Context) {
         Photo.HIDDEN to false,
         Photo.SOURCE to Photo.SOURCE_DRIVE,
         Photo.SOURCE_HASH to photo.version.take(100),
-        Photo.THUMB to Blob.fromBytes(thumb),
     )
 
     private data class TvRecord(val viewerUntilMillis: Long?)
@@ -509,6 +511,5 @@ class FamilyLink(context: Context) {
         const val MAX_NEW_RECORDS = 100
         const val WRITE_TIMEOUT_MILLIS = 20_000L
         const val THUMB_SIDE_PX = 320
-        const val MAX_THUMB_BYTES = 100 * 1024
     }
 }

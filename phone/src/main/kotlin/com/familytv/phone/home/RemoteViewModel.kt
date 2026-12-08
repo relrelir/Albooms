@@ -1,7 +1,6 @@
 package com.familytv.phone.home
 
 import android.app.Application
-import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -11,15 +10,17 @@ import com.familytv.phone.PhoneSettings
 import com.familytv.phone.R
 import com.familytv.phone.family.Albums
 import com.familytv.phone.family.TvRemote
+import com.familytv.phone.gallery.ThumbCache
 import com.familytv.shared.FamilyTv
 import com.familytv.shared.FirestoreNames.Command
 import com.familytv.shared.FirestoreNames.State
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
 /** The photo a TV shows now. */
@@ -155,7 +155,9 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(message = null) }
         viewModelScope.launch {
             try {
-                val photos = TvRemote.hiddenPhotos().map { HiddenPhoto(it.id, decode(it.thumb)) }
+                val photos = coroutineScope {
+                    TvRemote.hiddenPhotos().map { async { HiddenPhoto(it.id, thumbOf(it.id)) } }.awaitAll()
+                }
                 _state.update { it.copy(hiddenList = photos) }
             } catch (e: CancellationException) {
                 throw e
@@ -231,7 +233,7 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
             val info = TvRemote.photo(photoId)
             NowShowing(
                 photoId = photoId,
-                thumb = decode(info?.thumb),
+                thumb = if (info != null) thumbOf(photoId) else null,
                 from = info?.uploaderUid?.let { TvRemote.memberName(it) },
                 fromDrive = info != null && info.uploaderUid == null,
                 hasRecord = info != null,
@@ -275,9 +277,8 @@ class RemoteViewModel(app: Application) : AndroidViewModel(app) {
         text(R.string.remote_failed, e.message ?: e.toString())
     }
 
-    private suspend fun decode(bytes: ByteArray?): ImageBitmap? = bytes?.let {
-        withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
-    }
+    private suspend fun thumbOf(photoId: String): ImageBitmap? =
+        ThumbCache.load(photoId, ThumbCache.file(getApplication(), photoId))?.asImageBitmap()
 
     private fun text(id: Int, vararg args: Any): String = getApplication<Application>().getString(id, *args)
 

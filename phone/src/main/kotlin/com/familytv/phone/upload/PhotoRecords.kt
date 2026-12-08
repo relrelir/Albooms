@@ -3,6 +3,7 @@ package com.familytv.phone.upload
 import android.util.Log
 import com.familytv.shared.FirestoreNames
 import com.familytv.shared.FirestoreNames.Photo
+import com.familytv.shared.FirestoreNames.Thumb
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.Blob
@@ -13,7 +14,10 @@ import kotlinx.coroutines.tasks.await
 import java.io.File
 import java.util.Date
 
-/** Writes photos/{driveFileId}: the record that makes the TV show a new photo within seconds. */
+/**
+ * Writes photos/{driveFileId}, the record that makes the TV show a new photo within seconds, and
+ * thumbs/{driveFileId}, its thumbnail for the phones, in one write.
+ */
 object PhotoRecords {
 
     /**
@@ -49,8 +53,11 @@ object PhotoRecords {
             Photo.HIDDEN to false,
             Photo.SOURCE to Photo.SOURCE_SHARE,
             Photo.SOURCE_HASH to item.sourceHash,
-            Photo.THUMB to Blob.fromBytes(thumb.readBytes()),
         )
-        Firebase.firestore.collection(FirestoreNames.PHOTOS).document(driveFileId).set(record).await()
+        val db = Firebase.firestore
+        db.batch()
+            .set(db.collection(FirestoreNames.PHOTOS).document(driveFileId), record)
+            .set(db.collection(FirestoreNames.THUMBS).document(driveFileId), mapOf(Thumb.THUMB to Blob.fromBytes(thumb.readBytes())))
+            .commit().await()
     }
 }

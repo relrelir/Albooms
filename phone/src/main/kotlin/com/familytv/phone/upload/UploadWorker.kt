@@ -18,6 +18,7 @@ import com.familytv.phone.PhoneSettings
 import com.familytv.phone.R
 import com.familytv.phone.family.FamilyAccount
 import com.familytv.phone.drive.DriveAccess
+import com.familytv.phone.gallery.ThumbCache
 import com.familytv.shared.drive.DriveException
 import com.google.android.gms.common.api.ApiException
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -138,6 +139,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     withTimeout(RECORD_TIMEOUT_MILLIS) {
                         PhotoRecords.write(file.id, uid, item, ready, queue.thumbFile(item))
                     }
+                    // The gallery and the remote show it without reading it back from Firestore.
+                    ThumbCache.keep(applicationContext, file.id, queue.thumbFile(item))
                 } catch (e: TimeoutCancellationException) {
                     Log.i(TAG, "Firestore did not answer, trying again later")
                     return retryLater()

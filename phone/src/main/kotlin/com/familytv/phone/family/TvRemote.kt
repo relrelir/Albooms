@@ -35,8 +35,11 @@ object TvRemote {
         val order: String,
     )
 
-    /** The parts of photos/{id} the phone shows. [uploaderUid] is null for a file added to Drive without the app. */
-    class PhotoInfo(val id: String, val thumb: ByteArray?, val uploaderUid: String?, val hidden: Boolean)
+    /**
+     * The parts of photos/{id} the phone shows; the thumbnail comes from ThumbCache. [uploaderUid] is
+     * null for a file added to Drive without the app.
+     */
+    class PhotoInfo(val id: String, val uploaderUid: String?, val hidden: Boolean)
 
     private val db get() = Firebase.firestore
     private val memberNames = HashMap<String, String?>()
@@ -114,7 +117,6 @@ object TvRemote {
 
     private fun DocumentSnapshot.toPhotoInfo() = PhotoInfo(
         id = id,
-        thumb = getBlob(Photo.THUMB)?.toBytes(),
         uploaderUid = getString(Photo.UPLOADER_UID),
         hidden = getBoolean(Photo.HIDDEN) == true,
     )
