@@ -13,6 +13,19 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- PC messages as an overlay over any app (MessageOverlayService). The overlay permission
+         is given once with adb: appops set com.familytv.tv SYSTEM_ALERT_WINDOW allow -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
+    <!-- Reads messages aloud: lets the app find the TV's text-to-speech engine (Android 11+). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".TvApp"
         android:allowBackup="false"
@@ -35,6 +48,33 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- A message over whatever is on screen, sent from the PC with adb (the tv-off skill).
+             Its own task (empty taskAffinity), so the slideshow does not come up under it.
+             WRITE_SECURE_SETTINGS is held by the adb shell and not by ordinary apps, so other
+             apps on the TV cannot open it. -->
+        <activity
+            android:name=".MessageActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:noHistory="true"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS"
+            android:screenOrientation="landscape"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Draws PC messages as an overlay the remote cannot close (the tv-off skill starts it
+             with adb shell am start-foreground-service). Same shell-only permission as above. -->
+        <service
+            android:name=".MessageOverlayService"
+            android:exported="true"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.WRITE_SECURE_SETTINGS">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows family messages sent from the home PC over the TV picture" />
+        </service>
 
         <!-- The slideshow as the TV's screensaver. Google TV hides other screensavers in its
              settings, so there it is chosen with adb (see SPEC.md). -->

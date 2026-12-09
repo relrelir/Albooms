@@ -1,5 +1,8 @@
 package com.familytv.phone.home
 
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -21,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +56,22 @@ fun AutoFolderCard(auto: AutoFolderViewModel = viewModel()) {
     val chooseFolder = {
         if (state.hasPermission) auto.openChooser() else permissions.launch(AutoFolder.permissions)
     }
+    val background = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        auto.onBackgroundResult()
+    }
+    val askBackground: () -> Unit = {
+        try {
+            background.launch(backgroundRequest(context))
+        } catch (e: ActivityNotFoundException) {
+            background.launch(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }
+    }
+    LaunchedEffect(state.askBackground) {
+        if (state.askBackground) {
+            auto.backgroundAsked()
+            askBackground()
+        }
+    }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -75,6 +95,15 @@ fun AutoFolderCard(auto: AutoFolderViewModel = viewModel()) {
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(stringResource(R.string.auto_allow))
+                    }
+                } else if (!state.runsInBackground) {
+                    Text(
+                        stringResource(R.string.auto_background_limited),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    OutlinedButton(onClick = askBackground, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.auto_background_allow))
                     }
                 }
                 if (state.albums.isNotEmpty()) {
@@ -150,3 +179,11 @@ fun AutoFolderCard(auto: AutoFolderViewModel = viewModel()) {
         )
     }
 }
+
+/**
+ * Android's own question, "let the app always run in the background?". The Google Play rule against
+ * asking it does not apply: the family installs this app by hand.
+ */
+@SuppressLint("BatteryLife")
+private fun backgroundRequest(context: Context) =
+    Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", context.packageName, null))

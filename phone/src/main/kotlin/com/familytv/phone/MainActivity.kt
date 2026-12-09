@@ -48,6 +48,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,8 +61,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.familytv.phone.gallery.GalleryActivity
 import com.familytv.phone.home.AutoFolderCard
@@ -74,6 +78,7 @@ import com.familytv.phone.home.RemoteViewModel
 import com.familytv.phone.family.Albums
 import com.familytv.shared.FamilyTv
 import com.familytv.shared.FirestoreNames.State
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -222,13 +227,30 @@ private fun QueueCard(state: HomeState, onRetry: () -> Unit) {
             }
             if (state.recent.isNotEmpty()) {
                 Text(stringResource(R.string.home_recent), style = MaterialTheme.typography.titleSmall)
+                val now = rememberNow()
                 state.recent.take(5).forEach {
-                    val ago = DateUtils.getRelativeTimeSpanString(it.sentAt).toString()
+                    val ago = if (now - it.sentAt < DateUtils.MINUTE_IN_MILLIS) stringResource(R.string.home_just_now)
+                    else DateUtils.getRelativeTimeSpanString(it.sentAt, now, DateUtils.MINUTE_IN_MILLIS).toString()
                     Text("${it.name} · $ago", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
+}
+
+/** The time now, again every half minute while the screen is shown, so "לפני X דקות" stays right. */
+@Composable
+private fun rememberNow(): Long {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(System.currentTimeMillis(), lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                delay(30_000)
+            }
+        }
+    }
+    return now
 }
 
 /** "עכשיו בטלוויזיה": what the TV shows, its buttons, and hiding photos from it. Family members only. */

@@ -23,7 +23,8 @@ param(
     [Parameter(Position = 0)][string[]]$Address,
     [string]$PairAddress,
     [string]$PairCode,
-    [switch]$NoBuild
+    [switch]$NoBuild,
+    [switch]$Open
 )
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -47,8 +48,13 @@ try {
     foreach ($a in $Address) {
         $serial = Connect-NetworkDevice $a
         Install-Apk $serial $apk
-        Start-App $serial 'com.familytv.tv/.MainActivity'
-        Write-Ok "TV app installed and opened on $serial"
+        # Not opened by default: opening it takes over the screen and interrupts whatever is playing.
+        if ($Open) {
+            Start-App $serial 'com.familytv.tv/.MainActivity'
+            Write-Ok "TV app installed and opened on $serial"
+        } else {
+            Write-Ok "TV app installed on $serial (not opened; add -Open to open it)"
+        }
     }
     Save-Setting 'tv.addresses' ($Address -join ',')
 }

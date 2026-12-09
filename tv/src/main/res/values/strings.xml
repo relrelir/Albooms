@@ -35,4 +35,6 @@
     <string name="pairing_why">אחרי החיבור תמונות שנשלחות מהטלפונים יופיעו כאן מיד.</string>
     <string name="pairing_refresh">הקוד מתחלף כל %1$d דקות</string>
     <string name="pairing_skip">OK: להמשיך למצגת בינתיים</string>
+
+    <string name="message_turning_off">הטלוויזיה תיכבה בעוד %1$s</string>
 </resources>

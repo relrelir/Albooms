@@ -32,6 +32,10 @@ data class AutoFolderState(
     val confirming: AutoFolder.Bucket? = null,
     val busy: Boolean = false,
     val message: String? = null,
+    /** Android does not hold back the sending when the app is closed ([AutoFolder.runsInBackground]). */
+    val runsInBackground: Boolean = true,
+    /** An album was just chosen: ask Android now to let the app run in the background. */
+    val askBackground: Boolean = false,
 )
 
 /** The "תיקייה אוטומטית" card on the main screen. */
@@ -94,9 +98,16 @@ class AutoFolderViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             AutoFolder.choose(getApplication(), bucket, _state.value.albumId)
             refresh()
-            _state.update { it.copy(busy = false, message = text(R.string.auto_started, bucket.name)) }
+            _state.update {
+                it.copy(busy = false, message = text(R.string.auto_started, bucket.name), askBackground = !it.runsInBackground)
+            }
         }
     }
+
+    fun backgroundAsked() = _state.update { it.copy(askBackground = false) }
+
+    /** Back from Android's question (or its settings). */
+    fun onBackgroundResult() = refresh()
 
     fun chooseAlbum(albumId: String?) {
         settings.autoAlbumId = albumId
@@ -121,6 +132,7 @@ class AutoFolderViewModel(app: Application) : AndroidViewModel(app) {
                 hasPermission = allowed,
                 permissionRefused = it.permissionRefused && !allowed,
                 message = if (allowed && it.permissionRefused) null else it.message,
+                runsInBackground = AutoFolder.runsInBackground(getApplication()),
             )
         }
     }

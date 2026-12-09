@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.MediaStore
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -50,6 +51,13 @@ object AutoFolder {
     /** False also when only some photos were allowed (Android 14): the album cannot be watched then. */
     fun hasPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Android lets the app wake up for each new photo. Without this, a phone that saw the app go
+     * unused for a while (adaptive battery) may hold the sending for hours, until the app is opened.
+     */
+    fun runsInBackground(context: Context): Boolean =
+        context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
 
     /** The gallery's albums, by name. */
     suspend fun buckets(context: Context): List<Bucket> = withContext(Dispatchers.IO) {

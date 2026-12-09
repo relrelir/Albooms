@@ -39,6 +39,7 @@
     <string name="pair_offline">אין חיבור לאינטרנט. נסו שוב כשיש.</string>
     <string name="pair_failed">החיבור נכשל: %1$s</string>
     <string name="home_recent">נשלחו לאחרונה</string>
+    <string name="home_just_now">עכשיו</string>
 
     <!-- Albums -->
     <string name="album_none">בלי אלבום</string>
@@ -118,6 +119,8 @@
     <string name="auto_allow">לאשר גישה לתמונות</string>
     <string name="auto_permission_needed">צריך לאשר גישה לכל התמונות (לא רק לתמונות נבחרות), כדי לראות מה נכנס לאלבום.</string>
     <string name="auto_open_settings">לפתוח את ההגדרות של האפליקציה</string>
+    <string name="auto_background_limited">כשהאפליקציה סגורה, הטלפון עלול לעכב את השליחה בשעות. כדי שכל תמונה תישלח מיד, צריך לאשר לה לפעול ברקע.</string>
+    <string name="auto_background_allow">לאשר פעולה ברקע</string>
     <string name="gallery_title">הגלריה המשותפת</string>
     <string name="gallery_back">חזרה</string>
     <plurals name="gallery_count">
